@@ -255,6 +255,7 @@ final class Kernel {
         pb.environment().put("POCKETNT_CTRL_SHIFT_LAYOUT", KeyboardLayouts.switchWithCtrlShift(ctx) ? "1" : "0");
         pb.environment().put("POCKETNT_LOGTIME", "1");
         if (Gpu.unfit()) pb.environment().put("POCKETNT_GPU", "0");
+        else pb.environment().put("POCKETNT_VULKAN", "1");
         if (Gpu.old()) pb.environment().put("POCKETNT_GPU_OLD", "1");
         if ((ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {  // files/environment: NAME=value lines, for tests
             File more = new File(ctx.getFilesDir(), "environment");

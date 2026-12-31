@@ -70,6 +70,8 @@ final class VulkanDrivers {
     private static final int EM_AARCH64 = 183;
 
     private static final String[] KNOWN_LIBS = {
+        "libvulkan_panfrost.so",
+        "vulkan.mali.so",
         "libvulkan_freedreno.so",
         "vulkan.adreno.so",
         "libvulkan_turnip.so",

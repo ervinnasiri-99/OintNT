@@ -1420,8 +1420,10 @@ constexpr size_t kMaxPipelineCacheBytes = 64u << 20;
 std::string pipeline_cache_path() {
     if (const char* env = getenv("POCKETNT_GPU_CACHE"); env && *env) return env;
     char name[128];
-    snprintf(name, sizeof(name), "pntgpu-%04x-%04x-%x.vkcache",
-             g_props.vendorID, g_props.deviceID, g_props.driverVersion);
+    snprintf(name, sizeof(name), "pntgpu-%04x-%04x-%x-%02x%02x%02x%02x.vkcache",
+             g_props.vendorID, g_props.deviceID, g_props.driverVersion,
+             g_props.pipelineCacheUUID[0], g_props.pipelineCacheUUID[1],
+             g_props.pipelineCacheUUID[2], g_props.pipelineCacheUUID[3]);
     return name;
 }
 
