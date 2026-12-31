@@ -30,7 +30,7 @@ fi
 rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk/assets"
 
-ID="${POCKETNT_APP_ID:-com.pocketnt.app}"
+ID="${OINTNT_APP_ID:-${POCKETNT_APP_ID:-com.ointnt.app}}"
 sed -E "s/com\.pocketnt\.app\.(files|documents)\"/$ID.\1\"/" "$ROOT/app/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
@@ -65,5 +65,5 @@ cp "$OUT/base.apk" "$OUT/unsigned.apk"
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KS="${POCKETNT_KEYSTORE:-$HOME/.android/debug.keystore}"
 "$BT/apksigner" sign --ks "$KS" --ks-pass "pass:${POCKETNT_KS_PASS:-android}" \
-  --out "$OUT/PocketNT.apk" "$OUT/aligned.apk"
-echo "[apk] $OUT/PocketNT.apk"
+  --out "$OUT/OintNT.apk" "$OUT/aligned.apk"
+echo "[apk] $OUT/OintNT.apk"

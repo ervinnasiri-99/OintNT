@@ -11,7 +11,7 @@ import android.widget.TextView;
 
 /** What this app is, and which version of it. */
 final class About {
-    private static final String SITE = "https://pocketnt.com", SOURCE = "https://github.com/everettjf/PocketNT";
+    private static final String SITE = "https://github.com/ervinnasiri-99/OintNT", SOURCE = "https://github.com/ervinnasiri-99/OintNT";
 
     private About() { }
 

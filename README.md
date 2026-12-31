@@ -1,3 +1,14 @@
+# OintNT
+
+> **OintNT** is a fork of [PocketNT](https://github.com/everettjf/PocketNT) (licensed under GNU GPL-3.0), focused on **ARM Mali / Valhall (e.g. Mali-G57 MC2)** and **Mesa PanVK (`mali_kbase`)** Vulkan driver support for running Windows D3D11/D3D9/OpenGL/Vulkan games and apps on Android.
+
+### Key Enhancements in OintNT
+- **PanVK-kbase Fast Path (`driver/gpu/server.cpp`):** Properly detects `VK_DRIVER_ID_MESA_PANVK` so Mesa driver versions (e.g. `27.x`) are no longer misclassified as legacy Arm DDK (`< r44` / `< r52`), enabling **Vulkan 1.3/1.4 Dynamic Rendering** and **AFBC image compression** on Mali-G57 and other Valhall GPUs.
+- **Cross-Process Cache Coherency:** Enables explicit cache sync (`sync_cache`) for PanVK-kbase shared arenas so community PanVK-kbase builds (`zenithblue-oss`, `FristOneRR`, `JimVulkan`) work cleanly via zero-copy shared memory.
+- **Side-by-Side Installation:** Uses application ID `com.ointnt.app` and an original OintNT icon per `ADDITIONAL-TERMS.md`.
+
+---
+
 <img src="site/static/icon.svg" width="96" height="96" alt="The PocketNT icon: the Android robot with a window in its body">
 
 # PocketNT

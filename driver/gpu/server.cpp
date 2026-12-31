@@ -211,6 +211,9 @@ bool g_list_formats = false;  // images say which formats their views may have
 // Samsung Xclipse (Exynos RDNA) exposes no host-visible memory for buffers carrying
 // VkExternalMemoryBufferCreateInfo, so try Plain first and persist VkPipelineCache.
 bool g_xclipse = false;
+// Mesa PanVK (open-source Mali Vulkan driver, including Android mali_kbase ports): uses Mesa
+// driverVersion (e.g. 27.x), not Arm DDK rXX, so Arm DDK < r44 / < r52 workarounds must not apply.
+bool g_panvk = false;
 
 u32 memory_type(u32 bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags avoid = 0) {
     u32 t = find_memory(bits, want, avoid);
@@ -321,10 +324,19 @@ void init_device() {
     // Arm's own list of faults (SDEN-3735689) and what others found: up to r47, vkCmdBindVertexBuffers2 gives the strides to the wrong
     // buffers, so that nothing is drawn where it should be (#148, #67); state set while drawing goes wrong up to r44 and, on GPUs such
     // as the G57, again up to r50 (#182); and so does rendering without a render pass, up to r51.
-    const bool old_mali = g_props.vendorID == 0x13B5 && VK_API_VERSION_MAJOR(g_props.driverVersion) < 52;
+    if (g_props.apiVersion >= VK_API_VERSION_1_2) {
+        VkPhysicalDeviceDriverProperties dp{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &dp};
+        vkGetPhysicalDeviceProperties2(g_physical, &p2);
+        g_panvk = uint32_t(dp.driverID) == 27u /* VK_DRIVER_ID_MESA_PANVK */ ||
+                  strstr(dp.driverName, "panvk") != nullptr ||
+                  strstr(g_props.deviceName, "PanVK") != nullptr;
+    }
+    const bool old_mali = !g_panvk && g_props.vendorID == 0x13B5 && VK_API_VERSION_MAJOR(g_props.driverVersion) < 52;
     g_old = !new_api || old_mali || getenv("POCKETNT_GPU_OLD");
     g_xclipse = g_props.vendorID == 0x144Du || strstr(g_props.deviceName, "Xclipse") != nullptr;
     if (g_xclipse && (g_probe || g_verbose)) log("[gpu] xclipse fast path: plain memory, persistent pipeline cache");
+    if (g_panvk && (g_probe || g_verbose)) log("[gpu] panvk fast path: dynamic rendering, compression enabled, kbase cache sync");
     vkGetPhysicalDeviceMemoryProperties(g_physical, &g_memory);
     if (g_verbose)
         for (u32 i = 0; i < g_memory.memoryTypeCount; ++i)
@@ -380,7 +392,7 @@ void init_device() {
     VkPhysicalDeviceCustomBorderColorFeaturesEXT border{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT};
     if (want("VK_EXT_custom_border_color")) chain(border);
     VkPhysicalDeviceImageCompressionControlFeaturesEXT compression{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_COMPRESSION_CONTROL_FEATURES_EXT};
-    g_uncompressed = (g_props.vendorID == 0x13B5 && VK_API_VERSION_MAJOR(g_props.driverVersion) < 44) || lacks("compression");
+    g_uncompressed = (!g_panvk && g_props.vendorID == 0x13B5 && VK_API_VERSION_MAJOR(g_props.driverVersion) < 44) || lacks("compression");
     if (g_uncompressed && want("VK_EXT_image_compression_control")) chain(compression);
     vkGetPhysicalDeviceFeatures2(g_physical, &f);
     bool draws_streamed = false;
@@ -443,8 +455,8 @@ void init_device() {
         if (draws_streamed) proc(p_draw_xfb, "vkCmdDrawIndirectByteCountEXT");
     }
     g_no_streams = !p_begin_xfb;
-    g_one_stream = !xfb.geometryStreams || g_props.vendorID == 0x13B5;  // Mali says that it has more, and loses most of what goes to them
-    g_strips_turn = g_props.vendorID == 0x13B5;
+    g_one_stream = !xfb.geometryStreams || (!g_panvk && g_props.vendorID == 0x13B5);  // Arm DDK Mali says that it has more, and loses most of what goes to them
+    g_strips_turn = !g_panvk && g_props.vendorID == 0x13B5;
     if (g_no_streams) g_stream_queries = false;
 #ifdef __ANDROID__
     proc(p_android, "vkGetAndroidHardwareBufferPropertiesANDROID");
@@ -798,6 +810,9 @@ int make_arena(const ArenaRequest& q) {
     // On an Adreno 610, the program's mapping and the GPU can see stale data in either direction even though Vulkan
     // reports HOST_COHERENT: seen with the drivers 0x8026705d and 0x80267068 (#382), so no driver of it is trusted.
     a.sync_cache |= way == Exported && g_props.vendorID == 0x5143 && g_props.deviceID >> 16 == 0x0601;
+    // PanVK on Android mali_kbase (/dev/mali0) may expose cached BOs as HOST_COHERENT where
+    // cross-process mappings still need explicit cache maintenance.
+    a.sync_cache |= g_panvk && (way == Exported || way == DmaBuf || way == Imported);
     g_arenas[n + 1] = a;  // number 0 is none
     g_arena_count = n + 1;
     return fd;
