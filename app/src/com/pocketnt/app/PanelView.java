@@ -1884,17 +1884,28 @@ final class PanelView extends View {
     @Override
     public InputConnection onCreateInputConnection(EditorInfo out) {
         if (!keyboardWanted && !composingKeys) return null;
-        out.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        // Latin keyboards (Gboard, Xiaomi, Samsung) ignore TYPE_TEXT_FLAG_NO_SUGGESTIONS alone
+        // and keep composing/re-committing word prefixes against a dummy InputConnection.
+        // TYPE_TEXT_VARIATION_VISIBLE_PASSWORD forces direct character commits for non-CJK IMEs.
+        final boolean imeCompose = composes();
+        out.inputType = imeCompose
+                ? (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+                : (InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         out.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI
                 | EditorInfo.IME_ACTION_NONE;
+        out.initialSelStart = -1;
+        out.initialSelEnd = -1;
         sent = "";
+        composing = "";
+        typed = null;
         return new BaseInputConnection(this, false) {
             // What the keyboard composes (pinyin, word suggestions) is drawn at the caret
             // and sent once the keyboard commits it; without a caret it is sent at once.
             @Override
             public boolean setComposingText(CharSequence text, int newCursorPosition) {
-                compose(text.toString());
+                compose(text == null ? "" : text.toString());
                 return true;
             }
 
@@ -1906,12 +1917,15 @@ final class PanelView extends View {
 
             @Override
             public boolean setComposingRegion(int start, int end) {
+                if (!imeCompose) return false;
                 return again(Math.abs(end - start));
             }
 
             @Override
             public boolean commitText(CharSequence text, int newCursorPosition) {
-                composed(text.toString());
+                String s = text == null ? "" : text.toString();
+                if (s.isEmpty() && composing.isEmpty()) return true;
+                composed(s);
                 return true;
             }
 
