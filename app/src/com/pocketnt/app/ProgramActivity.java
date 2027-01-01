@@ -110,6 +110,7 @@ public final class ProgramActivity extends PanelActivity {
         barTile(R.string.bar_desktop, R.drawable.ic_menu_display, 0xFFC2410C, this::toDesktop);
         barTile(R.string.bar_keyboard, R.drawable.ic_menu_keyboard, 0xFF0067C0, () -> panel.toggleKeyboard());
         barTile(R.string.bar_mouse, R.drawable.ic_menu_mouse, 0xFF7A4FD0, this::toggleMouseMode);
+        addGamepadTile();
         barTile(R.string.bar_shortcut, R.drawable.ic_menu_home, 0xFF0F7B4F, this::addShortcut);
         addAwakeButton();
 

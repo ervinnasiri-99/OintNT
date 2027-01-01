@@ -1346,15 +1346,21 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
     }
 
-    private TextView dockButton, screenKeysButton;
+    private TextView dockButton, screenKeysButton, gamepadTile;
 
     private void matchScreenKeys() {
         if (screenKeys == null) return;  // the bar is made first
         screenKeys.match(!externalKeysShown() && !keyboardShown && !softShown() && bar.getVisibility() != View.VISIBLE);
         if (screenKeysButton != null) screenKeysButton.setText(screenKeys.wanted() ? "\u2713 " + getString(R.string.screen_keys) : getString(R.string.screen_keys));
+        if (gamepadTile != null) gamepadTile.setText(screenKeys.isGamepadOn() ? "\u2713 " + getString(R.string.bar_gamepad) : getString(R.string.bar_gamepad));
     }
 
     /** Single keys on the desktop, with or without the virtual mouse. */
+    protected void addGamepadTile() {
+        gamepadTile = barTile(R.string.bar_gamepad, R.drawable.ic_menu_gamepad, 0xFF4F46E5, () -> screenKeys.showGamepadMenu(this, this::matchScreenKeys));
+        matchScreenKeys();
+    }
+
     protected void addScreenKeysButton() {
         screenKeysButton = barButton(R.string.screen_keys, R.drawable.ic_menu_keys, () -> screenKeys.choose(this, this::matchScreenKeys));
         matchScreenKeys();

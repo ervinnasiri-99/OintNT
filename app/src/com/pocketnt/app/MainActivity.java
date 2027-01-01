@@ -269,6 +269,7 @@ public final class MainActivity extends PanelActivity {
         barTile(R.string.bar_programs, R.drawable.ic_menu_programs, 0xFF0F7B4F, () -> Programs.show(this, session.kernel.root()));
         barTile(R.string.bar_keyboard, R.drawable.ic_menu_keyboard, 0xFF0067C0, () -> panel.toggleKeyboard());
         barTile(R.string.bar_mouse, R.drawable.ic_menu_mouse, 0xFF7A4FD0, this::toggleMouseMode);
+        addGamepadTile();
         barTile(R.string.bar_display, R.drawable.ic_menu_display, 0xFFC2410C, this::showDisplaySettings);
         externalTile = barTile(R.string.bar_external, R.drawable.ic_menu_external, 0xFF0284C7, this::onSwitchDisplayPressed);
         addAwakeButton();

@@ -2,6 +2,8 @@ package com.pocketnt.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -47,6 +49,7 @@ final class VirtualGamepad {
 
     // Versioned key so upgraded installs receive the dual-stick reference layout cleanly.
     private static final String PREF_LAYOUT = "virtual gamepad layout v2";
+    private static final String PREF_PC_MODE = "virtual gamepad pc mode";
 
     private static final int STROKE_IDLE = 0x66FFFFFF;
     private static final int STROKE_ACTIVE = 0xE6FFFFFF;
@@ -57,20 +60,45 @@ final class VirtualGamepad {
     private static final int FILL_BOT_ON = 0xBB1F2633;
 
     private final FrameLayout frame;
+    private final PanelView panel;
     private final SharedPreferences prefs;
     private final float density;
     private final Supplier<Gamepads> gamepads;
     private final Cluster[] clusters;
+    private final Handler lookHandler = new Handler(Looper.getMainLooper());
+    private final boolean[] pcKeysDown = new boolean[256];
+    private boolean pcLmbDown, pcRmbDown;
+    private boolean lookTicking;
 
     private boolean moving;
     private boolean connected;
+    private boolean pcMode;
 
     private int dpadBits, abxyBits, menuBits, shoulderBits, thumbBits;
     private int ltValue, rtValue;
     private int lxValue, lyValue, rxValue, ryValue;
 
-    VirtualGamepad(FrameLayout frame, SharedPreferences prefs, float density, Supplier<Gamepads> gamepads) {
+    private final Runnable lookTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!pcMode || !connected || moving || (rxValue == 0 && ryValue == 0)) {
+                lookTicking = false;
+                return;
+            }
+            float nx = rxValue / 32767f;
+            float ny = -ryValue / 32767f;
+            float sx = Math.signum(nx) * (float) Math.pow(Math.abs(nx), 1.55) * 22f;
+            float sy = Math.signum(ny) * (float) Math.pow(Math.abs(ny), 1.55) * 22f;
+            if (Math.abs(sx) > 0.05f || Math.abs(sy) > 0.05f) {
+                panel.gamepadMouseMove(sx, sy);
+            }
+            lookHandler.postDelayed(this, 16);
+        }
+    };
+
+    VirtualGamepad(FrameLayout frame, PanelView panel, SharedPreferences prefs, float density, Supplier<Gamepads> gamepads) {
         this.frame = frame;
+        this.panel = panel;
         this.prefs = prefs;
         this.density = density;
         this.gamepads = gamepads;
@@ -84,7 +112,7 @@ final class VirtualGamepad {
                 new DpadCluster(ctx, "dp", 110, 110, 0.25f, 0.78f),
                 new StickCluster(ctx, "rs", 128, 128, 0.74f, 0.80f, false),
                 new AbxyCluster(ctx, "ab", 132, 132, 0.95f, 0.78f),
-                new MenuCluster(ctx, "mn", 176, 38, 0.50f, 0.84f),
+                new MenuCluster(ctx, "mn", 242, 38, 0.50f, 0.88f),
         };
         for (Cluster c : clusters) {
             c.setVisibility(View.GONE);
@@ -93,7 +121,30 @@ final class VirtualGamepad {
         read();
     }
 
+    boolean isPcMode() {
+        return pcMode;
+    }
+
+    void setPcMode(boolean on) {
+        if (pcMode == on) return;
+        release();
+        pcMode = on;
+        prefs.edit().putBoolean(PREF_PC_MODE, pcMode).apply();
+        setConnected(connected);
+        color();
+    }
+
+    void resetLayout() {
+        prefs.edit().remove(PREF_LAYOUT).apply();
+        for (Cluster c : clusters) {
+            c.resetDefault();
+        }
+        place();
+        color();
+    }
+
     void read() {
+        pcMode = prefs.getBoolean(PREF_PC_MODE, false);
         String saved = prefs.getString(PREF_LAYOUT, "");
         if (!saved.isEmpty()) {
             for (String item : saved.split(";")) {
@@ -151,7 +202,7 @@ final class VirtualGamepad {
     void setConnected(boolean on) {
         connected = on;
         Gamepads g = gamepads.get();
-        if (g != null) g.setVirtual(on);
+        if (g != null) g.setVirtual(on && !pcMode);
     }
 
     void release() {
@@ -165,14 +216,76 @@ final class VirtualGamepad {
             c.setAlpha(moving ? 1f : IDLE_ALPHA);
             c.invalidate();
         }
+        releasePcInputs();
         if (changed) pushState();
+    }
+
+    private void setPcKey(int vk, boolean down) {
+        if (vk < 0 || vk >= pcKeysDown.length || pcKeysDown[vk] == down) return;
+        pcKeysDown[vk] = down;
+        panel.screenKey(vk, down);
+    }
+
+    private void releasePcInputs() {
+        lookHandler.removeCallbacks(lookTick);
+        lookTicking = false;
+        for (int vk = 0; vk < pcKeysDown.length; vk++) {
+            if (pcKeysDown[vk]) {
+                pcKeysDown[vk] = false;
+                panel.screenKey(vk, false);
+            }
+        }
+        if (pcLmbDown) {
+            pcLmbDown = false;
+            panel.gamepadMouseButton(1, false);
+        }
+        if (pcRmbDown) {
+            pcRmbDown = false;
+            panel.gamepadMouseButton(2, false);
+        }
     }
 
     private void pushState() {
         if (!connected) return;
+        int buttons = dpadBits | abxyBits | menuBits | shoulderBits | thumbBits;
+        if (pcMode) {
+            int stickThresh = 9200;
+            setPcKey('W', lyValue > stickThresh);
+            setPcKey('S', lyValue < -stickThresh);
+            setPcKey('A', lxValue < -stickThresh);
+            setPcKey('D', lxValue > stickThresh);
+            setPcKey(0x26, (buttons & BTN_DPAD_UP) != 0);
+            setPcKey(0x28, (buttons & BTN_DPAD_DOWN) != 0);
+            setPcKey(0x25, (buttons & BTN_DPAD_LEFT) != 0);
+            setPcKey(0x27, (buttons & BTN_DPAD_RIGHT) != 0);
+            setPcKey(0x20, (buttons & BTN_A) != 0);     // Space
+            setPcKey(0x11, (buttons & BTN_B) != 0);     // Ctrl
+            setPcKey('E', (buttons & BTN_X) != 0);      // Interact
+            setPcKey('R', (buttons & BTN_Y) != 0);      // Reload
+            setPcKey('Q', (buttons & BTN_LB) != 0);     // Q
+            setPcKey(0x09, (buttons & BTN_RB) != 0);    // Tab
+            setPcKey(0x10, (buttons & BTN_LS) != 0);    // Shift
+            setPcKey('F', (buttons & BTN_RS) != 0);     // F
+            setPcKey(0x1B, (buttons & BTN_START) != 0); // Esc
+            setPcKey(0x0D, (buttons & BTN_BACK) != 0);  // Enter
+            boolean lmb = rtValue > 64;
+            boolean rmb = ltValue > 64;
+            if (lmb != pcLmbDown) {
+                pcLmbDown = lmb;
+                panel.gamepadMouseButton(1, lmb);
+            }
+            if (rmb != pcRmbDown) {
+                pcRmbDown = rmb;
+                panel.gamepadMouseButton(2, rmb);
+            }
+            if ((rxValue != 0 || ryValue != 0) && !lookTicking) {
+                lookTicking = true;
+                lookHandler.post(lookTick);
+            }
+            return;
+        }
         Gamepads g = gamepads.get();
         if (g == null) return;
-        int buttons = dpadBits | abxyBits | menuBits | shoulderBits | thumbBits;
         g.setVirtualState(buttons, ltValue, rtValue, lxValue, lyValue, rxValue, ryValue);
     }
 
@@ -219,6 +332,7 @@ final class VirtualGamepad {
     private abstract class Cluster extends View {
         final String id;
         final float baseW, baseH;
+        final float defaultX, defaultY;
         int size = 1;
         float placeX, placeY;
 
@@ -236,6 +350,8 @@ final class VirtualGamepad {
             this.id = id;
             this.baseW = baseW;
             this.baseH = baseH;
+            this.defaultX = defaultX;
+            this.defaultY = defaultY;
             this.placeX = defaultX;
             this.placeY = defaultY;
             setFocusable(false);
@@ -243,6 +359,18 @@ final class VirtualGamepad {
             textPaint.setTextAlign(Paint.Align.CENTER);
             textPaint.setFakeBoldText(true);
             textPaint.setColor(0xF5FFFFFF);
+        }
+
+        void resetDefault() {
+            size = 1;
+            placeX = defaultX;
+            placeY = defaultY;
+            ViewGroup.LayoutParams p = getLayoutParams();
+            if (p != null) {
+                p.width = w();
+                p.height = h();
+                setLayoutParams(p);
+            }
         }
 
         int w() {
@@ -412,7 +540,7 @@ final class VirtualGamepad {
             linePaint.setStrokeWidth(rimWidth(topDown));
             canvas.drawPath(topPath, linePaint);
             textPaint.setColor(topDown ? 0xFFFFFFFF : 0xE6FFFFFF);
-            drawCenteredText(canvas, left ? "LT" : "RT", cx, topCenterY, textPaint);
+            drawCenteredText(canvas, pcMode ? (left ? "RMB" : "LMB") : (left ? "LT" : "RT"), cx, topCenterY, textPaint);
 
             fillPaint.setShader(botDown ? botOn : botIdle);
             canvas.drawPath(botPath, fillPaint);
@@ -421,7 +549,7 @@ final class VirtualGamepad {
             linePaint.setStrokeWidth(rimWidth(botDown));
             canvas.drawPath(botPath, linePaint);
             textPaint.setColor(botDown ? 0xFFFFFFFF : 0xE6FFFFFF);
-            drawCenteredText(canvas, left ? "LB" : "RB", cx, botCenterY, textPaint);
+            drawCenteredText(canvas, pcMode ? (left ? "Q" : "TAB") : (left ? "LB" : "RB"), cx, botCenterY, textPaint);
         }
     }
 
@@ -479,7 +607,8 @@ final class VirtualGamepad {
             canvas.drawCircle(cx, cy, r, linePaint);
             textPaint.setTextSize(r * 0.72f);
             textPaint.setColor(down ? 0xFFFFFFFF : 0xE6FFFFFF);
-            drawCenteredText(canvas, label, cx, cy, textPaint);
+            String shownLabel = pcMode ? (bit == BTN_LS ? "SHF" : "F") : label;
+            drawCenteredText(canvas, shownLabel, cx, cy, textPaint);
         }
     }
 
@@ -804,7 +933,8 @@ final class VirtualGamepad {
             linePaint.setStrokeWidth(dp(moving ? 2f : (down ? 1.6f : 1.0f)));
             canvas.drawCircle(cx, cy, r, linePaint);
             textPaint.setColor(0xF5FFFFFF);
-            drawCenteredText(canvas, label, cx, cy, textPaint);
+            String shownLabel = pcMode ? (idx == 0 ? "SPC" : idx == 1 ? "CTL" : idx == 2 ? "E" : "R") : label;
+            drawCenteredText(canvas, shownLabel, cx, cy, textPaint);
         }
     }
 
@@ -836,14 +966,23 @@ final class VirtualGamepad {
         @Override
         void handleInput(MotionEvent e) {
             int action = e.getActionMasked();
+            float w = getWidth();
+            float t1 = w * 0.35f, t2 = w * 0.65f;
+            if (action == MotionEvent.ACTION_UP) {
+                float ux = e.getX(e.getActionIndex());
+                if (ux >= t1 && ux <= t2) {
+                    setPcMode(!pcMode);
+                    return;
+                }
+            }
             int skip = (action == MotionEvent.ACTION_POINTER_UP || action == MotionEvent.ACTION_UP) ? e.getActionIndex() : -1;
             boolean nb = false, ns = false;
             if (action != MotionEvent.ACTION_CANCEL) {
-                float mid = getWidth() / 2f;
                 for (int i = 0; i < e.getPointerCount(); i++) {
                     if (i == skip) continue;
-                    if (e.getX(i) < mid) nb = true;
-                    else ns = true;
+                    float x = e.getX(i);
+                    if (x < t1) nb = true;
+                    else if (x > t2) ns = true;
                 }
             }
             if (nb != backDown || ns != startDown) {
@@ -858,19 +997,31 @@ final class VirtualGamepad {
         @Override
         protected void onDraw(Canvas canvas) {
             float w = getWidth(), h = getHeight(), pad = dp(2);
-            float gap = dp(18);
-            float pillW = (w - 2 * pad - gap) / 2f;
+            float gap = dp(8);
+            float sideW = (w - 2 * pad - 2 * gap) * 0.36f;
+            float midW = (w - 2 * pad - 2 * gap) - 2 * sideW;
             float pillH = h - 2 * pad;
             float rad = pillH / 2f;
-            textPaint.setTextSize(pillH * 0.34f);
+            textPaint.setTextSize(pillH * 0.32f);
 
-            // Left capsule: Xbox View / BACK (BTN_BACK)
-            tmpRect.set(pad, pad, pad + pillW, pad + pillH);
-            drawPill(canvas, tmpRect, rad, backDown, "BACK", true);
+            // Left capsule: BACK / ENT
+            tmpRect.set(pad, pad, pad + sideW, pad + pillH);
+            drawPill(canvas, tmpRect, rad, backDown, pcMode ? "ENT" : "BACK", true);
 
-            // Right capsule: Xbox Menu / START (BTN_START)
-            tmpRect.set(pad + pillW + gap, pad, w - pad, pad + pillH);
-            drawPill(canvas, tmpRect, rad, startDown, "START", false);
+            // Center capsule: live XBOX / PC mode toggle
+            tmpRect.set(pad + sideW + gap, pad, pad + sideW + gap + midW, pad + pillH);
+            fillPaint.setShader(null);
+            fillPaint.setColor(pcMode ? 0xCC0D9488 : 0xCC4F46E5);
+            canvas.drawRoundRect(tmpRect, rad, rad, fillPaint);
+            linePaint.setColor(0xCCFFFFFF);
+            linePaint.setStrokeWidth(dp(1.2f));
+            canvas.drawRoundRect(tmpRect, rad, rad, linePaint);
+            textPaint.setColor(0xFFFFFFFF);
+            drawCenteredText(canvas, pcMode ? "PC" : "XBOX", tmpRect.centerX(), tmpRect.centerY(), textPaint);
+
+            // Right capsule: START / ESC
+            tmpRect.set(w - pad - sideW, pad, w - pad, pad + pillH);
+            drawPill(canvas, tmpRect, rad, startDown, pcMode ? "ESC" : "START", false);
         }
 
         private void drawPill(Canvas canvas, RectF rect, float rad, boolean down, String label, boolean viewIcon) {

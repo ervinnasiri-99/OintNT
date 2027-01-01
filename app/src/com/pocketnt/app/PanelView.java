@@ -2068,6 +2068,32 @@ final class PanelView extends View {
         if (link != null) link.key(vk, down);
     }
 
+    /** Relative mouse move from VirtualGamepad right stick in PC (WASD+Mouse) mode. */
+    void gamepadMouseMove(float dx, float dy) {
+        if (link == null) return;
+        if (cursorX < 0 || cursorY < 0) {
+            cursorX = shown != null ? shown.getWidth() * 0.5f : 640f;
+            cursorY = shown != null ? shown.getHeight() * 0.5f : 360f;
+        }
+        cursorX += dx;
+        cursorY += dy;
+        clampCursor();
+        sendMoved(dx, dy);
+    }
+
+    /** Mouse button press/release from VirtualGamepad triggers (bit: 1=left, 2=right). */
+    void gamepadMouseButton(int bit, boolean down) {
+        if (link == null) return;
+        int next = down ? (virtualButtons | bit) : (virtualButtons & ~bit);
+        if (next == virtualButtons) return;
+        virtualButtons = next;
+        if (cursorX < 0 || cursorY < 0) {
+            cursorX = shown != null ? shown.getWidth() * 0.5f : 640f;
+            cursorY = shown != null ? shown.getHeight() * 0.5f : 360f;
+        }
+        sendCursor();
+    }
+
     /** Presses a key with what is held for it. */
     void press(int vk) {
         if (link == null) return;

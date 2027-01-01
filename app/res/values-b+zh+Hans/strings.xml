@@ -374,4 +374,11 @@
     <string name="external_resize">拖动调整键盘宽度</string>
     <string name="external_pad_gestures">轻点单击\n长按后滑动拖移\n双指滑动滚屏\n双指轻点右击</string>
     <string name="external_controls">手机控制</string>
+    <string name="bar_gamepad">手柄</string>
+    <string name="gamepad_turn_on">显示屏幕手柄</string>
+    <string name="gamepad_turn_off">隐藏屏幕手柄</string>
+    <string name="gamepad_mode_xbox">模式：Xbox (XInput)</string>
+    <string name="gamepad_mode_pc">模式：PC (WASD + 鼠标)</string>
+    <string name="gamepad_move">移动和调整大小</string>
+    <string name="gamepad_reset">重置布局</string>
 </resources>

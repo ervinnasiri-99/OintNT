@@ -72,7 +72,7 @@ final class ScreenKeys {
         Context ctx = frame.getContext();
         prefs = ctx.getSharedPreferences("app", Context.MODE_PRIVATE);
         density = ctx.getResources().getDisplayMetrics().density;
-        gamepad = new VirtualGamepad(frame, prefs, density, gamepads);
+        gamepad = new VirtualGamepad(frame, panel, prefs, density, gamepads);
         done = new TextView(ctx);
         done.setGravity(Gravity.CENTER);
         done.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -114,6 +114,49 @@ final class ScreenKeys {
 
     boolean wanted() {
         return prefs.getBoolean("screen keys shown", false) && (!keys.isEmpty() || virtualPadOn);
+    }
+
+    boolean isGamepadOn() {
+        return prefs.getBoolean("screen keys shown", false) && virtualPadOn;
+    }
+
+    /** Quick Gamepad dialog: 1-tap show/hide, Xbox vs PC (WASD+Mouse) mode, move/resize, reset. */
+    void showGamepadMenu(Context ctx, Runnable changed) {
+        boolean on = isGamepadOn();
+        String[] items = new String[] {
+            ctx.getString(on ? R.string.gamepad_turn_off : R.string.gamepad_turn_on),
+            ctx.getString(gamepad.isPcMode() ? R.string.gamepad_mode_pc : R.string.gamepad_mode_xbox),
+            ctx.getString(R.string.gamepad_move),
+            ctx.getString(R.string.gamepad_reset)
+        };
+        new AlertDialog.Builder(ctx)
+            .setTitle(R.string.bar_gamepad)
+            .setItems(items, (dlg, which) -> {
+                if (which == 0) {
+                    virtualPadOn = !on;
+                    boolean any = virtualPadOn || !keys.isEmpty();
+                    prefs.edit().putBoolean("screen keys shown", any).putBoolean(PREF_GAMEPAD, virtualPadOn).apply();
+                    moving = false;
+                    changed.run();
+                } else if (which == 1) {
+                    gamepad.setPcMode(!gamepad.isPcMode());
+                    if (!isGamepadOn()) {
+                        virtualPadOn = true;
+                        prefs.edit().putBoolean("screen keys shown", true).putBoolean(PREF_GAMEPAD, true).apply();
+                    }
+                    changed.run();
+                } else if (which == 2) {
+                    virtualPadOn = true;
+                    prefs.edit().putBoolean("screen keys shown", true).putBoolean(PREF_GAMEPAD, true).apply();
+                    move(true);
+                    changed.run();
+                } else if (which == 3) {
+                    gamepad.resetLayout();
+                    changed.run();
+                }
+            })
+            .setNegativeButton(R.string.cancel, null)
+            .show();
     }
 
     private Key add(int which, float x, float y, int size) {

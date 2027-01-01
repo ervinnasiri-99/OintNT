@@ -362,4 +362,11 @@
     <string name="external_return_short">Telefon</string>
     <string name="external_touchpad_title">Dokunmatik yüzey modu</string>
     <string name="external_touchpad_hint">1 parmak: hareket · Dokunma: tıklama · 2 parmak: kaydırma / sağ tıklama · Basılı tutma: sürükleme</string>
+    <string name="bar_gamepad">Gamepad</string>
+    <string name="gamepad_turn_on">Ekran üstü gamepadi göster</string>
+    <string name="gamepad_turn_off">Ekran üstü gamepadi gizle</string>
+    <string name="gamepad_mode_xbox">Mod: Xbox (XInput)</string>
+    <string name="gamepad_mode_pc">Mod: PC (WASD + Fare)</string>
+    <string name="gamepad_move">Kontrolleri taşı ve boyutlandır</string>
+    <string name="gamepad_reset">Düzeni sıfırla</string>
 </resources>
