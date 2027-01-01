@@ -1048,6 +1048,38 @@ public final class MainActivity extends PanelActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         crlp.topMargin = dp(8);
         root.addView(customResRow, crlp);
+
+        LinearLayout quickPerfRow = new LinearLayout(dlgCtx);
+        quickPerfRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams qplp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        qplp.topMargin = dp(6);
+        int[][] quickDims = {{1280, 720}, {960, 540}};
+        int[] quickLabels = {R.string.display_res_720p, R.string.display_res_540p};
+        int[] quickColors = {0xFF0F7B4F, 0xFFC2410C};
+        for (int qi = 0; qi < quickDims.length; qi++) {
+            final int qw = quickDims[qi][0], qh = quickDims[qi][1];
+            TextView qc = new TextView(dlgCtx);
+            qc.setText(getString(quickLabels[qi]) + " (" + qw + "\u00D7" + qh + ")");
+            qc.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            qc.setTextColor(Color.WHITE);
+            qc.setGravity(Gravity.CENTER);
+            qc.setPadding(dp(8), dp(8), dp(8), dp(8));
+            GradientDrawable qbg = new GradientDrawable();
+            qbg.setCornerRadius(dp(8));
+            qbg.setColor(quickColors[qi]);
+            qc.setBackground(qbg);
+            qc.setOnClickListener(v -> {
+                resChosen[0] = 0;
+                customW.setText(String.valueOf(qw));
+                customH.setText(String.valueOf(qh));
+                refreshRes.run();
+            });
+            LinearLayout.LayoutParams qclp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (qi > 0) qclp.leftMargin = dp(6);
+            quickPerfRow.addView(qc, qclp);
+        }
+        root.addView(quickPerfRow, qplp);
         refreshResRef[0] = refreshRes;
         TextWatcher resWatcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence cs, int a, int b, int c) { }

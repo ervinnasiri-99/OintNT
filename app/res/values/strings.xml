@@ -401,4 +401,6 @@
     <string name="gamepad_mode_pc">Mode: PC (WASD + Mouse)</string>
     <string name="gamepad_move">Move &amp; resize controls</string>
     <string name="gamepad_reset">Reset layout</string>
+    <string name="display_res_720p">720p Balanced</string>
+    <string name="display_res_540p">540p Max FPS</string>
 </resources>

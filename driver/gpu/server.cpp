@@ -256,6 +256,10 @@ VkPhysicalDevice choose_device(VkInstance instance) {
 
 void init_device() {
 #ifdef __ANDROID__
+    // PanVK v9 JM (Mali-G57) runs DMA_BUF_IOCTL_SYNC across ALL 64 MB arenas on every
+    // vkQueueSubmit (~89% CPU in __pi_dcache_clean_poc). server.cpp already performs exact
+    // dirty-span user-space dc civac cache maintenance via CacheRanges::sync() (~0.05% CPU).
+    setenv("PANVK_KBASE_IMPORT_SYNC", "0", 0);
     if (!pnt_vk_loader::init(g_probe || g_verbose, g_probe ? pnt_vk_loader::Use::Test : pnt_vk_loader::Use::Draw)) die(pnt_vk_loader::last_error());
     for (int attempt = 0; attempt < 2; ++attempt) {
         VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
