@@ -62,6 +62,7 @@ for f in pntshell.exe pnt{d3d,audio,sxs,ui,gl,vk}{,64,32}.dll; do
   [[ -f "$ROOT/build/guest/$f" ]] && cp "$ROOT/build/guest/$f" "$OUT/apk/assets/"
 done
 [[ -f "$ROOT/driver/vulkan/pntvk.json" ]] && cp "$ROOT/driver/vulkan/pntvk.json" "$OUT/apk/assets/"
+[[ -d "$ROOT/app/assets/shell" ]] && cp -r "$ROOT/app/assets/shell" "$OUT/apk/assets/"
 # Without what only a debugger needs; the files in build/android keep it.
 NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -1 || true)"

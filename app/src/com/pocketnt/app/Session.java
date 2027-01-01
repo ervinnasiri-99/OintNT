@@ -18,7 +18,14 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.net.Uri;
+import android.content.IntentFilter;
+import android.media.AudioManager;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
+import android.os.BatteryManager;
 import android.os.Handler;
+import android.provider.Settings;
+import android.view.WindowManager;
 import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
@@ -345,6 +352,7 @@ final class Session implements Link.Listener {
         if (link == null || !shellThere || !hasShell() || look().equals(told)) return;
         told = look();
         link.start("pntshell.exe" + told);
+        startHwBridge();
     }
 
     // ---- Programs and their windows ----
@@ -590,12 +598,102 @@ final class Session implements Link.Listener {
         });
     }
 
+    private final Runnable hwTick = new Runnable() {
+        @Override public void run() {
+            if (!kernel.running()) return;
+            writeHwState();
+            main.postDelayed(this, 3000);
+        }
+    };
+
+    void startHwBridge() {
+        main.removeCallbacks(hwTick);
+        main.post(hwTick);
+    }
+
+    void writeHwState() {
+        try {
+            int bat = 100, chg = 0;
+            Intent bi = app.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bi != null) {
+                int lv = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int sc = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                if (lv >= 0 && sc > 0) bat = Math.round(lv * 100f / sc);
+                int st = bi.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                chg = (st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL) ? 1 : 0;
+            }
+            int vol = 50;
+            AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                if (max > 0) vol = Math.round(am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max);
+            }
+            int bri = app.getSharedPreferences("ointnt_hw", Context.MODE_PRIVATE).getInt("bright_pct", -1);
+            if (bri < 0) {
+                try {
+                    bri = Math.round(Settings.System.getInt(app.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, 128) * 100f / 255f);
+                } catch (Exception e) { bri = 50; }
+            }
+            int wifi = 1;
+            try {
+                ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+                if (cm != null) {
+                    NetworkCapabilities nc = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                    wifi = (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) ? 1 : (nc != null ? 2 : 0);
+                }
+            } catch (Exception ignored) {}
+            java.io.File dir = new java.io.File(kernel.root(), "ProgramData/OintNT");
+            dir.mkdirs();
+            java.io.File dst = new java.io.File(dir, "hw_state.txt");
+            String txt = "battery=" + bat + "\ncharging=" + chg + "\nvolume=" + vol + "\nbrightness=" + bri + "\nwifi=" + wifi + "\n";
+            java.nio.file.Files.write(dst.toPath(), txt.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+    }
+
     @Override
     public void onHandOver(String verb, String what) {
         Log.i(Kernel.TAG, "to Android: " + verb);
         main.post(() -> {
             if (verb.equals("menu")) {
                 if (front != null) front.menuAsked();
+                return;
+            }
+            if (verb.equals("volume")) {
+                try {
+                    int pct = Math.max(0, Math.min(100, Integer.parseInt(what.trim())));
+                    AudioManager am = (AudioManager) app.getSystemService(Context.AUDIO_SERVICE);
+                    if (am != null) {
+                        int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                        am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(pct * max / 100f), 0);
+                    }
+                    writeHwState();
+                } catch (Exception ignored) {}
+                return;
+            }
+            if (verb.equals("brightness")) {
+                try {
+                    int pct = Math.max(5, Math.min(100, Integer.parseInt(what.trim())));
+                    if (front != null) {
+                        WindowManager.LayoutParams lp = front.getWindow().getAttributes();
+                        lp.screenBrightness = pct / 100f;
+                        front.getWindow().setAttributes(lp);
+                    }
+                    app.getSharedPreferences("ointnt_hw", Context.MODE_PRIVATE).edit().putInt("bright_pct", pct).apply();
+                    writeHwState();
+                } catch (Exception ignored) {}
+                return;
+            }
+            if (verb.equals("programs")) {
+                if (desktop != null) Programs.show(desktop, null);
+                return;
+            }
+            if (verb.equals("hud")) {
+                if (front != null) front.togglePerfHud();
+                return;
+            }
+            if (verb.equals("shellmode")) {
+                app.getSharedPreferences("ointnt_hw", Context.MODE_PRIVATE).edit().putString("shell_mode", what.trim()).apply();
+                writeHwState();
                 return;
             }
             if (verb.equals("taskbar")) {

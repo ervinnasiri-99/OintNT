@@ -8,6 +8,9 @@
 #include "texts.hpp"
 #include "tray.hpp"
 #include "wallpaper.hpp"
+#include "mode.hpp"
+#include "flyouts.hpp"
+#include "win10_start.hpp"
 
 #include <objbase.h>
 
@@ -41,7 +44,7 @@ static UINT g_shell_hook;
 static int g_edge;  // left free at both sides
 
 // What is where, from the left; the last ones from the right.
-enum class Part { None, Widgets, Start, Search, Tasks, Explorer, Window, Overflow, Tray, Lang, Quick, Clock, Desktop };
+enum class Part { None, Widgets, Start, Search, Cortana, Tasks, PinEdge, Explorer, PinStore, PinMail, Window, News, Overflow, Tray, OintTray, Lang, Quick, Volume, Clock, ActionCenter, Desktop };
 struct Place {
     Part part = Part::None;
     int index = 0;
@@ -59,7 +62,7 @@ static RECT bar() {
 static constexpr wchar_t kAdvanced[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", kAlign[] = L"TaskbarAl";
 static bool g_middle;
 
-bool in_the_middle() { return g_middle; }
+bool in_the_middle() { return mode::is_win11() && g_middle; }
 
 static void read_align() {
     DWORD v = 1, size = sizeof v;
@@ -71,55 +74,116 @@ static void read_align() {
 
 static RECT rect_of(Place p) {
     RECT all = bar();
-    const int btn = px(42), searchW = (all.right - 2 * g_edge >= px(760)) ? px(152) : px(42);
-    const int gap = px(4), end = px(8), clockW = px(78), quickW = px(56), langW = px(36), icon = px(28);
-    const int tray = tray::on_bar() * icon;
     all.right -= g_edge;
-    const int arrow = tray::count() > tray::on_bar() ? icon : 0;
-    const int clockL = all.right - end - clockW;
-    const int quickL = clockL - quickW;
-    const int langL = quickL - langW;
-    const int trayL = langL - tray;
-    const int arrowL = trayL - arrow;
-    const int right = arrowL - px(6);
-
+    const auto m = mode::current();
+    const bool w11 = (m == mode::ShellMode::Win11);
+    const bool w10_22 = (m == mode::ShellMode::Win10_22H2);
+    const bool w10_18 = (m == mode::ShellMode::Win10_1809);
     const int n = static_cast<int>(g_buttons.size());
-    const int fixedW = btn + gap + searchW + gap + btn + gap + btn;  // Start + Search + Tasks + Explorer
-    const int availWin = std::max(0, right - (g_edge + px(8)) - fixedW - (n ? gap : 0));
-    const int each = n ? std::min(btn, std::max(px(28), availWin / n)) : btn;
-    const int totalW = fixedW + (n ? gap + n * each : 0);
 
-    const int widgetW = px(112);
-    int first = g_edge + px(8);
-    bool showWidget = false;
-    if (g_middle) {
-        const int centered = (all.right + g_edge - totalW) / 2;
-        first = std::max(g_edge + px(8), std::min(centered, right - totalW));
-        showWidget = (first - (g_edge + px(8))) >= widgetW + px(12);
-    }
-    const int xStart = first;
-    const int xSearch = xStart + btn + gap;
-    const int xTasks = xSearch + searchW + gap;
-    const int xExplorer = xTasks + btn + gap;
-    const int xWin = xExplorer + btn + gap;
+    const int end = px(w11 ? 8 : 6);
+    const int actW = w11 ? 0 : px(38);
+    const int clockW = px(w11 ? 76 : 74);
+    const int volW = w11 ? 0 : px(28);
+    const int quickW = px(w11 ? 74 : 28);  // Win11: Wifi+Vol+Bat pill; Win10: Network icon
+    const int langW = w11 ? px(34) : 0;
+    const int ointW = px(28);
+    const int iconW = px(26);
+    const int trayW = tray::on_bar() * iconW;
+    const int arrowW = tray::count() > tray::on_bar() ? iconW : 0;
+    const int newsW = w10_22 ? px(106) : (w10_18 ? px(34) : 0);
 
-    switch (p.part) {
-        case Part::Widgets: return showWidget ? RECT{g_edge + px(8), 0, g_edge + px(8) + widgetW, all.bottom} : RECT{};
-        case Part::Start: return {xStart, 0, xStart + btn, all.bottom};
-        case Part::Search: return {xSearch, 0, xSearch + searchW, all.bottom};
-        case Part::Tasks: return {xTasks, 0, xTasks + btn, all.bottom};
-        case Part::Explorer: return {xExplorer, 0, xExplorer + btn, all.bottom};
-        case Part::Desktop: return {all.right - end, 0, all.right, all.bottom};
-        case Part::Clock: return {clockL, 0, all.right - end, all.bottom};
-        case Part::Quick: return {quickL, 0, clockL, all.bottom};
-        case Part::Lang: return {langL, 0, quickL, all.bottom};
-        case Part::Overflow: return {arrowL, 0, trayL, all.bottom};
-        case Part::Tray: {
-            int x = trayL + p.index * icon;
-            return {x, 0, x + icon, all.bottom};
+    const int deskL = all.right - end;
+    const int actL = deskL - actW;
+    const int clockL = actL - clockW;
+    const int volL = clockL - volW;
+    const int quickL = volL - quickW;
+    const int langL = quickL - langW;
+    const int ointL = langL - ointW;
+    const int trayL = ointL - trayW;
+    const int arrowL = trayL - arrowW;
+    const int newsL = arrowL - newsW;
+    const int rightLimit = newsL - px(6);
+
+    if (w11) {
+        const int btn = px(44), gap = px(3);
+        const int searchW = (all.right - 2 * g_edge >= px(780)) ? px(160) : px(44);
+        const int fixedW = btn + gap + searchW + gap + btn + gap + btn + gap + btn + gap + btn; // Start, Search, Tasks, Explorer, Edge, Store
+        const int availWin = std::max(0, rightLimit - (g_edge + px(8)) - fixedW - (n ? gap : 0));
+        const int each = n ? std::min(btn, std::max(px(28), availWin / n)) : btn;
+        const int totalW = fixedW + (n ? gap + n * each : 0);
+        const int widgetW = px(124);
+        int first = g_edge + px(8);
+        bool showWidget = false;
+        if (g_middle) {
+            const int centered = (all.right + g_edge - totalW) / 2;
+            first = std::max(g_edge + px(8), std::min(centered, rightLimit - totalW));
+            showWidget = (first - (g_edge + px(8))) >= widgetW + px(10);
         }
-        case Part::Window: return {xWin + p.index * each, 0, xWin + (p.index + 1) * each, all.bottom};
-        default: return {};
+        const int xStart = first;
+        const int xSearch = xStart + btn + gap;
+        const int xTasks = xSearch + searchW + gap;
+        const int xExplorer = xTasks + btn + gap;
+        const int xEdge = xExplorer + btn + gap;
+        const int xStore = xEdge + btn + gap;
+        const int xWin = xStore + btn + gap;
+
+        switch (p.part) {
+            case Part::Widgets: return showWidget ? RECT{g_edge + px(8), 0, g_edge + px(8) + widgetW, all.bottom} : RECT{};
+            case Part::Start: return {xStart, 0, xStart + btn, all.bottom};
+            case Part::Search: return {xSearch, 0, xSearch + searchW, all.bottom};
+            case Part::Tasks: return {xTasks, 0, xTasks + btn, all.bottom};
+            case Part::Explorer: return {xExplorer, 0, xExplorer + btn, all.bottom};
+            case Part::PinEdge: return {xEdge, 0, xEdge + btn, all.bottom};
+            case Part::PinStore: return {xStore, 0, xStore + btn, all.bottom};
+            case Part::Window: return {xWin + p.index * each, 0, xWin + (p.index + 1) * each, all.bottom};
+            case Part::Overflow: return {arrowL, 0, trayL, all.bottom};
+            case Part::Tray: return {trayL + p.index * iconW, 0, trayL + (p.index + 1) * iconW, all.bottom};
+            case Part::OintTray: return {ointL, 0, langL, all.bottom};
+            case Part::Lang: return {langL, 0, quickL, all.bottom};
+            case Part::Quick: return {quickL, 0, clockL, all.bottom};
+            case Part::Clock: return {clockL, 0, deskL, all.bottom};
+            case Part::Desktop: return {deskL, 0, all.right, all.bottom};
+            default: return {};
+        }
+    } else {
+        // Windows 10 (22H2 & 1809): Left-aligned, 40px height, sharp white search box
+        const int startW = px(48), btn = px(44);
+        const int searchW = (all.right - 2 * g_edge >= px(760)) ? px(210) : px(110);
+        const int cortanaW = w10_22 ? px(40) : 0;
+        const int xStart = g_edge;
+        const int xSearch = xStart + startW;
+        const int xCortana = xSearch + searchW;
+        const int xTasks = xCortana + cortanaW;
+        const int xEdge = xTasks + btn;
+        const int xExplorer = xEdge + btn;
+        const int xStore = xExplorer + btn;
+        const int xMail = xStore + btn;
+        const int xWin = xMail + btn;
+        const int availWin = std::max(0, rightLimit - xWin);
+        const int each = n ? std::min(btn, std::max(px(28), availWin / n)) : btn;
+
+        switch (p.part) {
+            case Part::Start: return {xStart, 0, xStart + startW, all.bottom};
+            case Part::Search: return {xSearch, 0, xSearch + searchW, all.bottom};
+            case Part::Cortana: return cortanaW ? RECT{xCortana, 0, xCortana + cortanaW, all.bottom} : RECT{};
+            case Part::Tasks: return {xTasks, 0, xTasks + btn, all.bottom};
+            case Part::PinEdge: return {xEdge, 0, xEdge + btn, all.bottom};
+            case Part::Explorer: return {xExplorer, 0, xExplorer + btn, all.bottom};
+            case Part::PinStore: return {xStore, 0, xStore + btn, all.bottom};
+            case Part::PinMail: return {xMail, 0, xMail + btn, all.bottom};
+            case Part::Window: return {xWin + p.index * each, 0, xWin + (p.index + 1) * each, all.bottom};
+            case Part::News: return newsW ? RECT{newsL, 0, arrowL, all.bottom} : RECT{};
+            case Part::Overflow: return {arrowL, 0, trayL, all.bottom};
+            case Part::Tray: return {trayL + p.index * iconW, 0, trayL + (p.index + 1) * iconW, all.bottom};
+            case Part::OintTray: return {ointL, 0, quickL, all.bottom};
+            case Part::Quick: return {quickL, 0, volL, all.bottom};
+            case Part::Volume: return {volL, 0, clockL, all.bottom};
+            case Part::Clock: return {clockL, 0, actL, all.bottom};
+            case Part::ActionCenter: return {actL, 0, deskL, all.bottom};
+            case Part::Desktop: return {deskL, 0, all.right, all.bottom};
+            default: return {};
+        }
     }
 }
 
@@ -129,7 +193,8 @@ static Place place_at(int x) {
         RECT r = rect_of(p);
         return r.right > r.left && x >= r.left && x < r.right;
     };
-    for (Part p : {Part::Widgets, Part::Start, Part::Search, Part::Tasks, Part::Explorer, Part::Desktop, Part::Clock, Part::Quick, Part::Lang, Part::Overflow})
+    for (Part p : {Part::Widgets, Part::Start, Part::Search, Part::Cortana, Part::Tasks, Part::PinEdge, Part::Explorer, Part::PinStore, Part::PinMail,
+                   Part::News, Part::Overflow, Part::OintTray, Part::Lang, Part::Quick, Part::Volume, Part::Clock, Part::ActionCenter, Part::Desktop})
         if (in({p})) return {p};
     for (int i = 0; i < tray::on_bar(); i++)
         if (in({Part::Tray, i})) return {Part::Tray, i};
@@ -296,146 +361,225 @@ static void look_again() {
 
 // ---- drawing ------------------------------------------------------------------------------------
 
+static HICON real_win11_explorer_icon() {
+    static HICON ico = nullptr;
+    static bool tried = false;
+    if (!tried) {
+        tried = true;
+        wchar_t winDir[MAX_PATH] = L"C:\\Windows";
+        GetWindowsDirectoryW(winDir, MAX_PATH);
+        std::wstring expPath = std::wstring(winDir) + L"\\explorer.exe";
+        ExtractIconExW(expPath.c_str(), 0, &ico, nullptr, 1);
+    }
+    return ico;
+}
+
+static void draw_png_centered(Canvas &c, const wchar_t *file, const RECT &r, int side) {
+    const auto &img = mode::png(file);
+    if (img.bmp) c.bitmap(img.bmp, img.w, img.h, (r.left + r.right - side) / 2, (r.top + r.bottom - side) / 2, side, side);
+}
+
 static void draw(HDC to) {
     RECT all = bar();
     if (all.right <= 0) return;
     Canvas c(all.right, all.bottom);
-    const bool light = GetRValue(ui::kText) < 128;
-    // Windows 11 translucent-look Mica taskbar surface + 1px hairline border
-    c.fill(all, light ? RGB(238, 242, 247) : RGB(32, 32, 32));
-    c.fill({0, 0, all.right, 1}, light ? RGB(212, 218, 224) : RGB(56, 56, 56));
+    const auto m = mode::current();
+    const bool w11 = (m == mode::ShellMode::Win11);
+    const bool w10_22 = (m == mode::ShellMode::Win10_22H2);
+    const bool w10_18 = (m == mode::ShellMode::Win10_1809);
+    const bool light = w11 && GetRValue(ui::kText) < 128;
+
+    RECT wr{};
+    GetWindowRect(g_window, &wr);
+    if (w11) {
+        c.mica(wr.left, wr.top, light ? RGB(243, 243, 243) : RGB(32, 32, 32), light ? 210 : 220);
+        c.fill({0, 0, all.right, 1}, light ? RGB(212, 218, 224) : RGB(56, 56, 56));
+    } else {
+        c.mica(wr.left, wr.top, RGB(16, 16, 16), 228);
+        c.fill({0, 0, all.right, 1}, RGB(42, 42, 42));
+    }
+
+    const COLORREF txt = w11 ? ui::kText : RGB(245, 245, 245);
+    const COLORREF sub = w11 ? ui::kFaint : RGB(180, 180, 180);
+    const COLORREF hov = w11 ? ui::kHover : RGB(45, 45, 45);
+    const COLORREF act = w11 ? ui::kActive : RGB(58, 58, 58);
+    const COLORREF acc = w11 ? ui::kAccent : RGB(0, 120, 215);
+
     auto back = [&](const RECT &r, COLORREF color) {
-        c.round({r.left + px(2), r.top + px(4), r.right - px(2), r.bottom - px(4)}, px(5), color);
+        if (w11) c.round({r.left + px(2), r.top + px(4), r.right - px(2), r.bottom - px(4)}, px(4), color);
+        else c.fill(r, color);
     };
     if (g_hover.part != Part::None && g_hover.part != Part::Desktop && g_hover.part != Part::Window && g_hover.part != Part::Search)
-        back(rect_of(g_hover), ui::kHover);
+        back(rect_of(g_hover), hov);
 
-    // Left Widgets badge (OintNT + PanVK, opens Android App Menu)
+    mode::Weather w = mode::weather();
+    mode::HwState hw = mode::hw();
+
+    // 1. Start Button (real PNG logo per mode)
+    RECT startR = rect_of({Part::Start});
+    if (start::shown() || win10_start::shown()) back(startR, act);
+    if (w11) {
+        draw_png_centered(c, L"start_win11.png", startR, px(24));
+    } else {
+        bool startHov = (g_hover.part == Part::Start || start::shown());
+        draw_png_centered(c, startHov ? L"start_win10_hover.png" : L"start_win10.png", startR, px(18));
+    }
+
+    // 2. Search Box
+    RECT sr = rect_of({Part::Search});
+    if (w11) {
+        if (sr.right - sr.left > px(60)) {
+            RECT pill = {sr.left + px(2), (all.bottom - px(32)) / 2, sr.right - px(2), (all.bottom + px(32)) / 2};
+            int rad = (pill.bottom - pill.top) / 2;
+            c.round(pill, rad, light ? RGB(205, 211, 218) : RGB(72, 72, 72));
+            RECT inner = {pill.left + 1, pill.top + 1, pill.right - 1, pill.bottom - 1};
+            COLORREF fill = g_hover.part == Part::Search ? (light ? RGB(255, 255, 255) : RGB(62, 62, 62)) : (light ? RGB(248, 250, 252) : RGB(48, 48, 48));
+            c.round(inner, rad - 1, fill);
+            c.symbol(0xE721, {inner.left + px(8), inner.top, inner.left + px(28), inner.bottom}, light ? RGB(50, 50, 50) : RGB(215, 215, 215), 14);
+            c.text(L"Search", {inner.left + px(30), inner.top, inner.right - px(10), inner.bottom}, sub, ui::font(12));
+        } else {
+            if (g_hover.part == Part::Search) back(sr, hov);
+            c.symbol(0xE721, sr, txt, 16);
+        }
+    } else {
+        // Windows 10 22H2 / 1809 sharp full-height white search box
+        c.fill({sr.left, 1, sr.right, all.bottom}, RGB(255, 255, 255));
+        if (w10_18) {
+            // 1809 Cortana ring on left + microphone on right
+            int cx = sr.left + px(20), cy = all.bottom / 2;
+            c.round({cx - px(7), cy - px(7), cx + px(7), cy + px(7)}, px(7), RGB(24, 24, 24));
+            c.round({cx - px(5), cy - px(5), cx + px(5), cy + px(5)}, px(5), RGB(255, 255, 255));
+            c.text(L"Type here to search", {sr.left + px(36), 0, sr.right - px(30), all.bottom}, RGB(96, 96, 96), ui::font(13));
+            c.symbol(0xE720, {sr.right - px(30), 0, sr.right - px(4), all.bottom}, RGB(64, 64, 64), 14);
+        } else {
+            // 22H2 magnifying glass on left
+            c.symbol(0xE721, {sr.left + px(8), 0, sr.left + px(32), all.bottom}, RGB(32, 32, 32), 14);
+            c.text(L"Type here to search", {sr.left + px(36), 0, sr.right - px(8), all.bottom}, RGB(96, 96, 96), ui::font(13));
+        }
+    }
+
+    // 3. Cortana (Win10 22H2 only)
+    RECT cor = rect_of({Part::Cortana});
+    if (cor.right > cor.left) {
+        int cx = (cor.left + cor.right) / 2, cy = all.bottom / 2;
+        c.round({cx - px(7), cy - px(7), cx + px(7), cy + px(7)}, px(7), RGB(240, 240, 240));
+        c.round({cx - px(5), cy - px(5), cx + px(5), cy + px(5)}, px(5), RGB(16, 16, 16));
+    }
+
+    // 4. Task View (real Segoe Fluent / MDL2 glyph)
+    c.symbol(0xE7C4, rect_of({Part::Tasks}), txt, w11 ? 17 : 15);
+
+    // 5. Pinned Icons (real system icons & official PNGs per mode)
+    const int pSide = px(w11 ? 24 : 20);
+    RECT expR = rect_of({Part::Explorer});
+    if (w11) {
+        HICON ei = real_win11_explorer_icon();
+        if (ei) c.icon(ei, (expR.left + expR.right - pSide) / 2, (all.bottom - pSide) / 2, pSide);
+        else draw_png_centered(c, L"win10_explorer.png", expR, pSide);
+    } else {
+        draw_png_centered(c, L"win10_explorer.png", expR, pSide);
+    }
+    draw_png_centered(c, w10_18 ? L"edge_legacy.png" : L"edge_chromium.png", rect_of({Part::PinEdge}), pSide);
+    draw_png_centered(c, w11 ? L"store_win11.png" : L"store_win10.png", rect_of({Part::PinStore}), pSide);
+    RECT mailR = rect_of({Part::PinMail});
+    if (mailR.right > mailR.left) draw_png_centered(c, L"mail_win10.png", mailR, pSide);
+
+    // 6. Left Widgets (Win11 only)
     RECT wid = rect_of({Part::Widgets});
     if (wid.right > wid.left) {
-        int cy = all.bottom / 2;
-        c.symbol(0xE706, {wid.left + px(6), 0, wid.left + px(28), all.bottom}, RGB(245, 185, 36), 16);
-        c.text(L"OintNT", {wid.left + px(32), px(7), wid.right - px(4), cy}, ui::kText, ui::font(11, true));
-        c.text(L"PanVK", {wid.left + px(32), cy, wid.right - px(4), all.bottom - px(6)}, ui::kFaint, ui::font(10));
+        const auto &wi = mode::png(w.code == 0 ? L"weather_clear.png" : L"weather_sun.png");
+        if (wi.bmp) c.bitmap(wi.bmp, wi.w, wi.h, wid.left + px(6), (all.bottom - px(22)) / 2, px(22), px(22));
+        wchar_t tbuf[24];
+        wsprintfW(tbuf, L"%d\u00B0C", w.temp_c);
+        c.text(tbuf, {wid.left + px(34), px(7), wid.right - px(4), all.bottom / 2}, txt, ui::font(11, true));
+        c.text(w.label.c_str(), {wid.left + px(34), all.bottom / 2, wid.right - px(4), all.bottom - px(6)}, sub, ui::font(10));
     }
 
-    // Windows 11 Start button (4-pane blue gradient icon)
-    RECT start = rect_of({Part::Start});
-    if (start::shown()) back(start, ui::kActive);
-    {
-        int pane = px(9), gap = px(1), cx = (start.left + start.right) / 2, cy = all.bottom / 2;
-        const COLORREF cols[2][2] = {
-            {RGB(76, 194, 255), RGB(40, 168, 240)},
-            {RGB(24, 148, 228), RGB(0, 120, 212)},
-        };
-        for (int row = 0; row < 2; row++)
-            for (int col = 0; col < 2; col++) {
-                int x = col ? cx + gap : cx - gap - pane, y = row ? cy + gap : cy - gap - pane;
-                c.round({x, y, x + pane, y + pane}, px(1), cols[row][col]);
-            }
-    }
-
-    // Windows 11 Search capsule pill
-    RECT sr = rect_of({Part::Search});
-    if (sr.right - sr.left > px(60)) {
-        RECT pill = {sr.left + px(2), (all.bottom - px(32)) / 2, sr.right - px(2), (all.bottom + px(32)) / 2};
-        int rad = (pill.bottom - pill.top) / 2;
-        c.round(pill, rad, light ? RGB(205, 211, 218) : RGB(72, 72, 72));
-        RECT inner = {pill.left + 1, pill.top + 1, pill.right - 1, pill.bottom - 1};
-        COLORREF fill = g_hover.part == Part::Search ? (light ? RGB(255, 255, 255) : RGB(62, 62, 62)) : (light ? RGB(248, 250, 252) : RGB(48, 48, 48));
-        c.round(inner, rad - 1, fill);
-        c.symbol(0xE721, {inner.left + px(8), inner.top, inner.left + px(28), inner.bottom}, light ? RGB(60, 60, 60) : RGB(210, 210, 210), 13);
-        c.text(L"Search", {inner.left + px(30), inner.top, inner.right - px(28), inner.bottom}, ui::kFaint, ui::font(12));
-        // Subtle Windows 11 search highlight accent pill on right
-        int cy = (inner.top + inner.bottom) / 2;
-        c.round({inner.right - px(22), cy - px(6), inner.right - px(8), cy + px(6)}, px(6), light ? RGB(222, 236, 249) : RGB(58, 76, 94));
-        c.round({inner.right - px(18), cy - px(3), inner.right - px(12), cy + px(3)}, px(3), RGB(0, 120, 212));
-    } else {
-        if (g_hover.part == Part::Search) back(sr, ui::kHover);
-        c.symbol(0xE721, sr, ui::kText, 16);
-    }
-
-    // Real Windows 11 Task View icon from Segoe Fluent Icons
-    c.symbol(0xE7C4, rect_of({Part::Tasks}), ui::kText, 17);
-
-    // Real Windows 11 File Explorer icon extracted directly from explorer.exe / imageres.dll
-    {
-        static HICON s_explorer_icon = nullptr;
-        static bool s_explorer_tried = false;
-        if (!s_explorer_tried) {
-            s_explorer_tried = true;
-            wchar_t winDir[MAX_PATH] = L"C:\\Windows";
-            GetWindowsDirectoryW(winDir, MAX_PATH);
-            std::wstring expPath = std::wstring(winDir) + L"\\explorer.exe";
-            ExtractIconExW(expPath.c_str(), 0, &s_explorer_icon, nullptr, 1);
-            if (!s_explorer_icon) {
-                std::wstring imgRes = std::wstring(winDir) + L"\\System32\\imageres.dll";
-                ExtractIconExW(imgRes.c_str(), 3, &s_explorer_icon, nullptr, 1);
-            }
-        }
-        RECT er = rect_of({Part::Explorer});
-        int side = px(22);
-        if (s_explorer_icon) {
-            c.icon(s_explorer_icon, (er.left + er.right - side) / 2, (all.bottom - side) / 2, side);
-        } else {
-            c.symbol(0xE8B7, er, RGB(246, 198, 66), 18);
-        }
-    }
-
-    // Compact Windows 11 icon-only running app buttons with bottom active pill
+    // 7. Running App Buttons
     for (int i = 0; i < static_cast<int>(g_buttons.size()); i++) {
         const Button &b = g_buttons[i];
         RECT r = rect_of({Part::Window, i});
         bool active = b.window == g_active && !IsIconic(b.window), hover = g_hover == Place{Part::Window, i};
-        if (active || hover || b.alert) back(r, b.alert ? ui::kAlert : active ? ui::kActive : ui::kHover);
-        int side = px(22);
-        c.icon(icon_of(b.window), (r.left + r.right - side) / 2, (all.bottom - side) / 2 - px(1), side);
-        int len = active ? px(16) : px(6), mid = (r.left + r.right) / 2;
-        c.round({mid - len / 2, all.bottom - px(7), mid + len / 2, all.bottom - px(4)}, px(2), active ? ui::kAccent : ui::kFaint);
+        if (active || hover || b.alert) back(r, b.alert ? ui::kAlert : active ? act : hov);
+        int side = px(w11 ? 24 : 20);
+        c.icon(icon_of(b.window), (r.left + r.right - side) / 2, (all.bottom - side) / 2 - (w11 ? px(1) : 0), side);
+        if (w11) {
+            int len = active ? px(16) : px(6), mid = (r.left + r.right) / 2;
+            c.round({mid - len / 2, all.bottom - px(6), mid + len / 2, all.bottom - px(3)}, px(2), active ? acc : sub);
+        } else {
+            int pad = active ? px(1) : px(6);
+            c.fill({r.left + pad, all.bottom - px(2), r.right - pad, all.bottom}, acc);
+        }
     }
 
-    // Right system tray: Chevron + Icons + Keyboard Lang + Quick Settings (Net+Vol) + Clock/Date
+    // 8. Right News & Interests (Win10 22H2) / People (Win10 1809)
+    RECT nr = rect_of({Part::News});
+    if (nr.right > nr.left) {
+        if (w10_22) {
+            const auto &wi = mode::png(w.code == 0 ? L"weather_clear.png" : L"weather_sun.png");
+            if (wi.bmp) c.bitmap(wi.bmp, wi.w, wi.h, nr.left + px(6), (all.bottom - px(18)) / 2, px(18), px(18));
+            wchar_t nbuf[48];
+            wsprintfW(nbuf, L"%d\u00B0C %s", w.temp_c, w.label.c_str());
+            c.text(nbuf, {nr.left + px(28), 0, nr.right - px(4), all.bottom}, txt, ui::font(11));
+        } else if (w10_18) {
+            c.symbol(0xE716, nr, txt, 15);
+        }
+    }
+
+    // 9. System Tray: Overflow + App Icons + OintNT Tray Icon
     if (tray::count() > tray::on_bar()) {
         RECT r = rect_of({Part::Overflow});
-        if (tray::overflow_shown()) back(r, ui::kActive);
-        c.symbol(tray::overflow_shown() ? 0xE70D : 0xE70E, r, ui::kText, 10);
+        if (tray::overflow_shown()) back(r, act);
+        c.symbol(tray::overflow_shown() ? 0xE70D : 0xE70E, r, txt, 10);
     }
     for (int i = 0; i < tray::on_bar(); i++) {
         RECT r = rect_of({Part::Tray, i});
         int side = px(16);
         c.icon(tray::icon(i), (r.left + r.right - side) / 2, (all.bottom - side) / 2, side);
     }
+    draw_png_centered(c, L"ointnt_tray.png", rect_of({Part::OintTray}), px(16));
 
-    // Keyboard layout indicator (ENG / US style)
-    {
-        RECT lr = rect_of({Part::Lang});
+    // 10. Keyboard Language (Win11)
+    RECT lr = rect_of({Part::Lang});
+    if (lr.right > lr.left) {
         LANGID lid = LOWORD(reinterpret_cast<ULONG_PTR>(GetKeyboardLayout(0)));
-        wchar_t lang[8] = L"ENG", sub[8] = L"US";
+        wchar_t lang[8] = L"ENG", subl[8] = L"US";
         GetLocaleInfoW(MAKELCID(lid, SORT_DEFAULT), LOCALE_SISO639LANGNAME2, lang, 8);
-        GetLocaleInfoW(MAKELCID(lid, SORT_DEFAULT), LOCALE_SISO3166CTRYNAME, sub, 8);
+        GetLocaleInfoW(MAKELCID(lid, SORT_DEFAULT), LOCALE_SISO3166CTRYNAME, subl, 8);
         for (wchar_t *q = lang; *q; q++) if (*q >= L'a' && *q <= L'z') *q -= 32;
-        for (wchar_t *q = sub; *q; q++) if (*q >= L'a' && *q <= L'z') *q -= 32;
-        c.text(lang, {lr.left, px(7), lr.right, all.bottom / 2}, ui::kText, ui::font(10), DT_CENTER);
-        c.text(sub, {lr.left, all.bottom / 2, lr.right, all.bottom - px(6)}, ui::kText, ui::font(10), DT_CENTER);
+        for (wchar_t *q = subl; *q; q++) if (*q >= L'a' && *q <= L'z') *q -= 32;
+        c.text(lang, {lr.left, px(7), lr.right, all.bottom / 2}, txt, ui::font(10), DT_CENTER);
+        c.text(subl, {lr.left, all.bottom / 2, lr.right, all.bottom - px(6)}, txt, ui::font(10), DT_CENTER);
     }
 
-    // Quick settings pill (Network + Volume, opens OintNT menu)
-    {
-        RECT qr = rect_of({Part::Quick});
-        int mid = (qr.left + qr.right) / 2;
-        c.symbol(0xE839, {qr.left + px(4), 0, mid, all.bottom}, ui::kText, 14);
-        c.symbol(0xE767, {mid, 0, qr.right - px(4), all.bottom}, ui::kText, 14);
+    // 11. Quick Settings (Win11: Wifi+Vol+Bat) or Network + Volume (Win10)
+    RECT qr = rect_of({Part::Quick});
+    if (w11) {
+        int third = (qr.right - qr.left) / 3;
+        c.symbol(hw.wifi == 1 ? 0xE701 : 0xE839, {qr.left, 0, qr.left + third, all.bottom}, txt, 14);
+        c.symbol(hw.volume == 0 ? 0xE74F : 0xE767, {qr.left + third, 0, qr.left + 2 * third, all.bottom}, txt, 14);
+        wchar_t batGlyph = hw.charging ? 0xE83E : static_cast<wchar_t>(0xE850 + std::clamp(hw.battery / 10, 0, 9));
+        c.symbol(batGlyph, {qr.left + 2 * third, 0, qr.right, all.bottom}, txt, 14);
+    } else {
+        c.symbol(hw.wifi == 1 ? 0xE701 : 0xE839, qr, txt, 14);
+        c.symbol(hw.volume == 0 ? 0xE74F : 0xE767, rect_of({Part::Volume}), txt, 14);
     }
 
-    wchar_t time[40], date[40];
-    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, time, 40);
-    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, date, 40, nullptr);
-    RECT clock = rect_of({Part::Clock});
-    c.text(time, {clock.left, px(7), clock.right - px(8), all.bottom / 2}, ui::kText, ui::font(11), DT_RIGHT);
-    c.text(date, {clock.left, all.bottom / 2, clock.right - px(8), all.bottom - px(6)}, ui::kText, ui::font(11), DT_RIGHT);
-    if (tray::unread()) c.round({clock.right - px(7), px(8), clock.right - px(1), px(14)}, px(3), ui::kAccent);
+    // 12. Clock & Date
+    wchar_t timeStr[40], dateStr[40];
+    GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, timeStr, 40);
+    GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, DATE_SHORTDATE, nullptr, nullptr, dateStr, 40, nullptr);
+    RECT clockR = rect_of({Part::Clock});
+    c.text(timeStr, {clockR.left, px(w11 ? 7 : 4), clockR.right - px(6), all.bottom / 2}, txt, ui::font(11), w11 ? DT_RIGHT : DT_CENTER);
+    c.text(dateStr, {clockR.left, all.bottom / 2, clockR.right - px(6), all.bottom - px(w11 ? 6 : 3)}, txt, ui::font(11), w11 ? DT_RIGHT : DT_CENTER);
+
+    // 13. Action Center icon (Win10 only)
+    RECT actR = rect_of({Part::ActionCenter});
+    if (actR.right > actR.left) c.symbol(0xE91C, actR, txt, 15);
+
+    // 14. Show Desktop strip
     RECT edge = rect_of({Part::Desktop});
-    c.fill({edge.left, px(12), edge.left + 1, all.bottom - px(12)}, g_hover.part == Part::Desktop ? ui::kText : ui::kBorder);
+    c.fill({edge.left, px(w11 ? 12 : 0), edge.left + 1, all.bottom - px(w11 ? 12 : 0)}, g_hover.part == Part::Desktop ? txt : RGB(70, 70, 70));
     BitBlt(to, 0, 0, all.right, all.bottom, c.dc, 0, 0, SRCCOPY);
 }
 
@@ -493,7 +637,7 @@ void hide_tip() { ShowWindow(g_tip, SW_HIDE); }
 
 // Along the bottom of the screen; maximized windows stay above it, and off the round corners.
 static void place() {
-    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(48);
+    int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN), tall = px(mode::is_win11() ? 48 : 40);
     RECT work{g_edge, 0, w - g_edge, h - tall};
     const bool theirs = !g_hiders.empty();  // the work area is, too
     if (!theirs) SystemParametersInfoW(SPI_SETWORKAREA, 0, &work, SPIF_SENDCHANGE);
@@ -557,15 +701,19 @@ static void snap(int key) {
 static void explorer() { ui::open(L"explorer.exe", L"C:\\"); }
 
 static void menu(POINT at) {
-    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kOff, kRestart };
+    enum { kExplorer = 1, kTasks, kRun, kDesktop, kMiddle, kMode11, kMode22, kMode18, kOintMenu, kOff, kRestart };
     HMENU m = ui::popup_menu();
     AppendMenuW(m, MF_STRING, kExplorer, ui::word(ui::Word::FileExplorer));
     AppendMenuW(m, MF_STRING, kTasks, ui::word(ui::Word::TaskManager));
     AppendMenuW(m, MF_STRING, kRun, ui::word(ui::Word::Run));
     AppendMenuW(m, MF_STRING, kDesktop, ui::word(ui::Word::ShowDesktop));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING | (mode::current() == mode::ShellMode::Win11 ? MF_CHECKED : 0), kMode11, L"Windows 11 (1:1)");
+    AppendMenuW(m, MF_STRING | (mode::current() == mode::ShellMode::Win10_22H2 ? MF_CHECKED : 0), kMode22, L"Windows 10 (22H2)");
+    AppendMenuW(m, MF_STRING | (mode::current() == mode::ShellMode::Win10_1809 ? MF_CHECKED : 0), kMode18, L"Windows 10 (1809)");
     AppendMenuW(m, MF_STRING | (g_middle ? MF_CHECKED : 0), kMiddle, text_of(Text::Middle));
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(m, MF_STRING, kOintMenu, L"OintNT Settings");
     AppendMenuW(m, MF_STRING, kOff, ui::word(ui::Word::ShutDown));
     AppendMenuW(m, MF_STRING, kRestart, ui::word(ui::Word::Restart));
     SetForegroundWindow(g_window);
@@ -584,6 +732,10 @@ static void menu(POINT at) {
             tell_reach();
             break;
         }
+        case kMode11: mode::set(mode::ShellMode::Win11); place(); changed(); break;
+        case kMode22: mode::set(mode::ShellMode::Win10_22H2); place(); changed(); break;
+        case kMode18: mode::set(mode::ShellMode::Win10_1809); place(); changed(); break;
+        case kOintMenu: ui::to_android(L"menu", L""); break;
         case kOff: CloseHandle(ui::end_session(false)); break;
         case kRestart: CloseHandle(ui::end_session(true)); break;
     }
@@ -612,15 +764,23 @@ static void key(const Key &k) {
 
 static void click(Place p, POINT at) {
     switch (p.part) {
-        case Part::Widgets: ui::to_android(L"menu", L""); break;
+        case Part::Widgets:
+        case Part::News: flyouts::toggle_widgets(); break;
         case Part::Start:
-        case Part::Search: start::toggle(); break;
+        case Part::Search:
+        case Part::Cortana: if (mode::is_win10()) win10_start::toggle(); else start::toggle(); break;
         case Part::Tasks: switcher::toggle(); break;
         case Part::Explorer: explorer(); break;
-        case Part::Quick:
+        case Part::PinEdge: ui::open(L"msedge.exe"); break;
+        case Part::PinStore: ui::to_android(L"programs", L""); break;
+        case Part::PinMail: ui::to_android(L"menu", L""); break;
+        case Part::OintTray:
         case Part::Lang: ui::to_android(L"menu", L""); break;
+        case Part::Quick:
+        case Part::ActionCenter: flyouts::toggle_quick(); break;
+        case Part::Volume: flyouts::toggle_volume(); break;
         case Part::Desktop: show_desktop(); break;
-        case Part::Clock: tray::toggle_list(); break;
+        case Part::Clock: flyouts::toggle_calendar(); break;
         case Part::Overflow: {
             const RECT r = rect_of(p);
             tray::toggle_overflow((r.left + r.right) / 2);
@@ -681,7 +841,7 @@ static void close_popup() {
         EndMenu();  // opened from it, such as the one of the power button
         SendMessageW(front, WM_ACTIVATE, WA_INACTIVE, 0);
     }
-    start::hide();  // while the desktop starts, it would come to the front again
+    start::hide(); win10_start::hide();  // while the desktop starts, it would come to the front again
 }
 
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
@@ -699,10 +859,8 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == look_message()) {
         ui::load_theme();
         close_popup();
-        if (g_edge != static_cast<int>(wp)) {  // all programs hear of another work area
-            g_edge = static_cast<int>(wp);
-            place();
-        }
+        if (g_edge != static_cast<int>(wp)) g_edge = static_cast<int>(wp);
+        place();
         changed();
         return 0;
     }
@@ -793,10 +951,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             }
             return 0;
         }
-        case WM_MOUSEHOVER: show_tip_here(); return 0;
+        case WM_MOUSEHOVER: if (g_hover.part == Part::Window) flyouts::show_preview(g_buttons[g_hover.index].window, on_screen(g_hover)); else show_tip_here(); return 0;
         case WM_MOUSELEAVE:
             g_hover = {};
             hide_tip();
+            flyouts::hide_preview();
             changed();
             return 0;
         case WM_CLOSE: return 0;
@@ -833,9 +992,13 @@ static DWORD WINAPI run(void *) {
         SetPropW(g_window, L"TaskbarMonitor", MonitorFromWindow(g_window, MONITOR_DEFAULTTOPRIMARY));
         g_tip = ui::popup(L"PntTip", DefWindowProcW, WS_EX_NOACTIVATE | WS_EX_TRANSPARENT);
         place();
+        mode::init();
         tray::init();
         switcher::init();
         start::init();
+        win10_start::init();
+        flyouts::init();
+        mode::play_startup();
         g_shell_hook = RegisterWindowMessageW(L"SHELLHOOK");
         RegisterShellHookWindow(g_window);
         for (int i = 0; i < static_cast<int>(ARRAYSIZE(kKeys)); i++)

@@ -27,6 +27,8 @@ public:
     void round(RECT r, int radius, COLORREF color, int alpha = 255);
     void text(const wchar_t *text, RECT r, COLORREF color, HFONT font, UINT format = 0);
     void icon(HICON icon, int x, int y, int size);
+    void bitmap(HBITMAP bmp, int bw, int bh, int x, int y, int w, int h);
+    void mica(int screen_x, int screen_y, COLORREF tint, int tint_alpha);
     void picture(const Canvas &from, int x, int y);
     // A character of Windows' symbol font, in the middle of r.
     void symbol(wchar_t c, RECT r, COLORREF color, int size);

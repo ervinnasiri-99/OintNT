@@ -7,6 +7,8 @@
 
 #include <atomic>
 #include <mutex>
+#include <vector>
+#include <algorithm>
 
 namespace wallpaper {
 
@@ -61,6 +63,41 @@ static BYTE *load(const wchar_t *path, UINT width, UINT height) {
     return pixels;
 }
 
+static std::mutex g_wall_lock;
+static std::vector<unsigned int> g_wall_copy;
+static int g_wall_w = 0, g_wall_h = 0;
+
+bool sample_mica(int sx, int sy, int w, int h, unsigned int *dst_bgra, COLORREF tint, int tint_alpha) {
+    std::lock_guard lock(g_wall_lock);
+    if (g_wall_w <= 0 || g_wall_h <= 0 || g_wall_copy.empty()) return false;
+    const int tr = GetRValue(tint), tg = GetGValue(tint), tb = GetBValue(tint);
+    const int inv = 255 - tint_alpha;
+    // Fast 5x5 strided box blur sample from cached wallpaper + official tint blend
+    for (int y = 0; y < h; y++) {
+        int wy = std::clamp(sy + y, 0, g_wall_h - 1);
+        for (int x = 0; x < w; x++) {
+            int wx = std::clamp(sx + x, 0, g_wall_w - 1);
+            int sr = 0, sg = 0, sb = 0, cnt = 0;
+            for (int dy = -6; dy <= 6; dy += 3) {
+                int cy = std::clamp(wy + dy, 0, g_wall_h - 1);
+                const unsigned int *row = g_wall_copy.data() + cy * g_wall_w;
+                for (int dx = -6; dx <= 6; dx += 3) {
+                    unsigned int pxv = row[std::clamp(wx + dx, 0, g_wall_w - 1)];
+                    sb += pxv & 0xFF;
+                    sg += (pxv >> 8) & 0xFF;
+                    sr += (pxv >> 16) & 0xFF;
+                    cnt++;
+                }
+            }
+            int r = (sr / cnt * inv + tr * tint_alpha) / 255;
+            int g = (sg / cnt * inv + tg * tint_alpha) / 255;
+            int b = (sb / cnt * inv + tb * tint_alpha) / 255;
+            dst_bgra[y * w + x] = 0xFF000000u | (unsigned(r) << 16) | (unsigned(g) << 8) | unsigned(b);
+        }
+    }
+    return true;
+}
+
 static std::atomic<LPARAM> g_size;  // of the screen, as it is now
 
 static void paint(LPARAM size) {
@@ -90,6 +127,11 @@ static void paint(LPARAM size) {
         bi.bmiHeader.biBitCount = 32;
         SetDIBitsToDevice(dc, 0, 0, static_cast<DWORD>(w), static_cast<DWORD>(h), 0, 0, 0, static_cast<UINT>(h), pixels, &bi,
                           DIB_RGB_COLORS);
+        {
+            std::lock_guard wlock(g_wall_lock);
+            g_wall_w = w; g_wall_h = h;
+            g_wall_copy.assign(reinterpret_cast<unsigned int *>(pixels), reinterpret_cast<unsigned int *>(pixels) + w * h);
+        }
         HeapFree(GetProcessHeap(), 0, pixels);
     } else {
         RECT all = {0, 0, w, h};

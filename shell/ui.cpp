@@ -1,3 +1,4 @@
+#include "mode.hpp"
 #include "ui.hpp"
 
 #include <objbase.h>
@@ -83,18 +84,21 @@ int px(int v) { return MulDiv(v, g_dpi, 96); }
 
 static HFONT cached(int size, bool bold, bool symbol) {
     // Controls may still hold fonts from another scale. Reuse them by pixel height.
-    static std::map<std::tuple<int, bool, bool>, HFONT> all;
+    static std::map<std::tuple<int, bool, bool, bool>, HFONT> all;
+    const bool w10 = mode::is_win10();
     static std::mutex lock;
     const int height = px(size);
     std::lock_guard guard(lock);
-    HFONT &font = all[{height, bold, symbol}];
+    HFONT &font = all[{height, bold, symbol, w10}];
     if (font) return font;
     LOGFONTW f = g_base;
     f.lfHeight = -height;
     f.lfWeight = bold ? FW_BOLD : FW_NORMAL;
     if (symbol) {
         f.lfCharSet = DEFAULT_CHARSET;
-        lstrcpyW(f.lfFaceName, L"Segoe Fluent Icons");
+        lstrcpyW(f.lfFaceName, w10 ? L"Segoe MDL2 Assets" : L"Segoe Fluent Icons");
+    } else {
+        lstrcpyW(f.lfFaceName, w10 ? L"Segoe UI" : L"Segoe UI Variable Text");
     }
     font = CreateFontIndirectW(&f);
     return font;

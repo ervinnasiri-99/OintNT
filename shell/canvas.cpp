@@ -1,3 +1,4 @@
+#include "wallpaper.hpp"
 #include "canvas.hpp"
 
 #include "ui.hpp"
@@ -166,4 +167,21 @@ void Canvas::show(HWND window, int x, int y, int alpha) const {
     SIZE size{width, height};
     BLENDFUNCTION blend{AC_SRC_OVER, 0, static_cast<BYTE>(alpha), AC_SRC_ALPHA};
     UpdateLayeredWindow(window, nullptr, &to, &size, dc, &from, 0, &blend, ULW_ALPHA);
+}
+
+void Canvas::bitmap(HBITMAP bmp, int bw, int bh, int x, int y, int w, int h) {
+    if (!bmp || bw <= 0 || bh <= 0 || w <= 0 || h <= 0) return;
+    if (from_right) x = width - x - w;
+    HDC src = CreateCompatibleDC(dc);
+    HGDIOBJ old = SelectObject(src, bmp);
+    BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    AlphaBlend(dc, x, y, w, h, src, 0, 0, bw, bh, bf);
+    SelectObject(src, old);
+    DeleteDC(src);
+}
+
+void Canvas::mica(int screen_x, int screen_y, COLORREF tint, int tint_alpha) {
+    if (!wallpaper::sample_mica(screen_x, screen_y, width, height, pixels_, tint, tint_alpha)) {
+        fill({0, 0, width, height}, tint);
+    }
 }

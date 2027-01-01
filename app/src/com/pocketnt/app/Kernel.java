@@ -186,6 +186,22 @@ final class Kernel {
                 Log.i(TAG, "not updated: " + e);  // the APK may have been built without them
             }
         }
+        // Deploy OintNT 1:1 Windows 11/10 shell assets (wallpapers, icons, sounds)
+        try {
+            String[] shellAssets = ctx.getAssets().list("shell");
+            if (shellAssets != null && shellAssets.length > 0) {
+                File dir = new File(root(), "ProgramData/OintNT/shell");
+                dir.mkdirs();
+                for (String f : shellAssets) {
+                    File dst = new File(dir, f);
+                    try (InputStream in = ctx.getAssets().open("shell/" + f)) {
+                        byte[] now = readAll(in);
+                        if (dst.isFile() && Arrays.equals(now, Files.readAllBytes(dst.toPath()))) continue;
+                        Files.write(dst.toPath(), now);
+                    } catch (IOException ignored) {}
+                }
+            }
+        } catch (IOException ignored) {}
     }
 
     private static byte[] readAll(InputStream in) throws IOException {
