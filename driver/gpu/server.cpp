@@ -688,6 +688,10 @@ int share_memory(const ArenaRequest& q, Way way, Arena& a, const char*& why) {
 #endif
     // Cached memory is quicker to read back, when there is any for the buffer (Adreno has none).
     constexpr u32 kSeen = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, kSame = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, kCached = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+    // PanVK on Android mali_kbase (/dev/mali0): HOST_CACHED (non-coherent) triggers
+    // kernel dma_direct_sync_sg_for_device (__pi_dcache_clean_poc) across entire 64 MB
+    // arenas on every vkQueueSubmit (~92% CPU stall). Use uncached HOST_COHERENT instead.
+    if (g_panvk) a.cached = false;
     u32 t = ~0u;
     if (a.cached) t = find_memory(r.memoryTypeBits, kSeen | kCached);
     if (t == ~0u) t = find_memory(r.memoryTypeBits, kSeen | kSame, kCached);
