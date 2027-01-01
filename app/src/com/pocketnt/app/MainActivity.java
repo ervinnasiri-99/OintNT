@@ -274,6 +274,7 @@ public final class MainActivity extends PanelActivity {
         externalTile = barTile(R.string.bar_external, R.drawable.ic_menu_external, 0xFF0284C7, this::onSwitchDisplayPressed);
         addAwakeButton();
         barTile(R.string.help, R.drawable.ic_menu_help, 0xFF0E7490, () -> Help.show(this));
+        addQuickShortcutsRow();
         matchExternalTile();
 
         addKeyboardSwitches();
@@ -291,6 +292,8 @@ public final class MainActivity extends PanelActivity {
         View storage = barButton(R.string.bar_storage, R.drawable.ic_menu_storage, this::askForStorage);
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
         barButton(R.string.bar_features, R.drawable.ic_menu_features, () -> Services.show(this));
+        barButton(R.string.game_profiles, R.drawable.ic_menu_programs, () -> GameProfiles.show(this));
+        addPerfHudButton();
         driverLine = barButton(R.string.bar_driver, R.drawable.ic_menu_chip, () -> VulkanDrivers.show(this));
         matchDriver();
         if (Programs32.missing(session.kernel)) barButton(Programs32.title(session.kernel), R.drawable.ic_menu_chip, () -> Programs32.show(this));
@@ -319,6 +322,24 @@ public final class MainActivity extends PanelActivity {
     }
 
     private TextView updateCard, updateLine, driverLine;
+
+    void applyProfileResolution(int resMode) {
+        String profile = displayProfile();
+        SharedPreferences.Editor ed = getSharedPreferences("app", MODE_PRIVATE).edit();
+        if (resMode == 2) {
+            ed.putInt(profile + PREF_RES_SCALE, 0)
+              .putInt(profile + PREF_RES_W, 960)
+              .putInt(profile + PREF_RES_H, 540);
+        } else if (resMode == 1) {
+            ed.putInt(profile + PREF_RES_SCALE, 0)
+              .putInt(profile + PREF_RES_W, 1280)
+              .putInt(profile + PREF_RES_H, 720);
+        } else {
+            ed.putInt(profile + PREF_RES_SCALE, 100);
+        }
+        ed.apply();
+        onSize();
+    }
 
     void matchDriver() {
         if (driverLine != null)

@@ -728,6 +728,9 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         });
         dock.setVisibility(View.GONE);
         screenKeys = new ScreenKeys(frame, panel, () -> session.gamepads());
+        perfHud = new PerfHudView(this, panel);
+        frame.addView(perfHud);
+        perfHud.setActive(wantsPerfHud());
 
         panel.onKeyboard(height -> {
             if (height > 0 && !soft.hasFocus()) soft.giveWay();
@@ -1346,7 +1349,69 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         dockButton.setText(wantsDock() ? "\u2713 " + getString(R.string.mouse_dock) : getString(R.string.mouse_dock));
     }
 
-    private TextView dockButton, screenKeysButton, gamepadTile;
+    private PerfHudView perfHud;
+    private TextView dockButton, screenKeysButton, gamepadTile, perfHudButton;
+
+    protected boolean wantsPerfHud() {
+        return getSharedPreferences("app", MODE_PRIVATE).getBoolean("perf_hud_on", false);
+    }
+
+    protected void setPerfHud(boolean on) {
+        getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("perf_hud_on", on).apply();
+        if (perfHud != null) perfHud.setActive(on);
+        if (perfHudButton != null) perfHudButton.setText(on ? "✓ " + getString(R.string.perf_hud) : getString(R.string.perf_hud));
+    }
+
+    protected void togglePerfHud() {
+        setPerfHud(!wantsPerfHud());
+    }
+
+    protected void applyProfileGamepad(int mode) {
+        if (screenKeys != null) {
+            screenKeys.applyProfileGamepad(mode);
+            matchScreenKeys();
+        }
+    }
+
+    protected void addPerfHudButton() {
+        perfHudButton = barButton(R.string.perf_hud, R.drawable.ic_menu_chip, this::togglePerfHud);
+        boolean on = wantsPerfHud();
+        perfHudButton.setText(on ? "✓ " + getString(R.string.perf_hud) : getString(R.string.perf_hud));
+    }
+
+    /** Compact one-tap desktop shortcuts row at the bottom of the menu front page. */
+    protected void addQuickShortcutsRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.topMargin = dp(8);
+        rlp.bottomMargin = dp(4);
+        String[] labels = {"Alt+Tab", "F11", "TaskMgr", "Alt+F4", "HUD"};
+        Runnable[] actions = {
+            () -> { if (panel != null) panel.sendCombo(0x12, 0x09); },
+            () -> { if (panel != null) panel.sendCombo(0x7A); },
+            () -> { if (panel != null) panel.sendCombo(0x11, 0x10, 0x1B); },
+            () -> { if (panel != null) panel.sendCombo(0x12, 0x73); },
+            this::togglePerfHud
+        };
+        for (int i = 0; i < labels.length; i++) {
+            final Runnable act = actions[i];
+            TextView pill = pressed(text(labels[i], 11, 0xFFFFFFFF), () -> {
+                showBar(false);
+                act.run();
+            });
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(dp(4), dp(8), dp(4), dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(i == 4 ? 0xFF0F7B4F : 0xFF2B313B);
+            bg.setCornerRadius(dp(8));
+            pill.setBackground(bg);
+            LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (i > 0) plp.leftMargin = dp(5);
+            row.addView(pill, plp);
+        }
+        front.addView(row, rlp);
+    }
 
     private void matchScreenKeys() {
         if (screenKeys == null) return;  // the bar is made first

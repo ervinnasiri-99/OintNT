@@ -120,6 +120,15 @@ final class ScreenKeys {
         return prefs.getBoolean("screen keys shown", false) && virtualPadOn;
     }
 
+    void applyProfileGamepad(int mode) {
+        boolean on = mode > 0;
+        virtualPadOn = on;
+        if (on) gamepad.setPcMode(mode == 2);
+        boolean any = virtualPadOn || !keys.isEmpty();
+        prefs.edit().putBoolean("screen keys shown", any).putBoolean(PREF_GAMEPAD, virtualPadOn).apply();
+        moving = false;
+    }
+
     /** Quick Gamepad dialog: 1-tap show/hide, Xbox vs PC (WASD+Mouse) mode, move/resize, reset. */
     void showGamepadMenu(Context ctx, Runnable changed) {
         boolean on = isGamepadOn();

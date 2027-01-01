@@ -403,4 +403,8 @@
     <string name="gamepad_reset">Reset layout</string>
     <string name="display_res_720p">720p Balanced</string>
     <string name="display_res_540p">540p Max FPS</string>
+    <string name="perf_hud">Performance HUD</string>
+    <string name="game_profiles">Game Profiles</string>
+    <string name="game_profile_new">New Profile</string>
+    <string name="game_profile_applied">Profile applied: %1$s</string>
 </resources>

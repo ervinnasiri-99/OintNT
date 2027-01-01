@@ -371,4 +371,8 @@
     <string name="gamepad_reset">Düzeni sıfırla</string>
     <string name="display_res_720p">720p Dengeli</string>
     <string name="display_res_540p">540p Maks FPS</string>
+    <string name="perf_hud">Performans HUD</string>
+    <string name="game_profiles">Oyun Profilleri</string>
+    <string name="game_profile_new">Yeni Profil</string>
+    <string name="game_profile_applied">Profil uygulandı: %1$s</string>
 </resources>

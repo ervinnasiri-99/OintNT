@@ -267,6 +267,29 @@ final class PanelView extends View {
         return super.dispatchTouchEvent(e);
     }
 
+    private final java.util.concurrent.atomic.AtomicInteger frameCounter = new java.util.concurrent.atomic.AtomicInteger();
+
+    int consumeFrameCount() {
+        return frameCounter.getAndSet(0);
+    }
+
+    int desktopWidth() {
+        Bitmap b = shown;
+        return b != null ? b.getWidth() : 0;
+    }
+
+    int desktopHeight() {
+        Bitmap b = shown;
+        return b != null ? b.getHeight() : 0;
+    }
+
+    void sendCombo(int... vks) {
+        if (link == null || vks == null || vks.length == 0) return;
+        for (int i = 0; i < vks.length - 1; i++) link.key(vks[i], true);
+        link.press(vks[vks.length - 1]);
+        for (int i = vks.length - 2; i >= 0; i--) link.key(vks[i], false);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (externalTouchpad) {
@@ -277,6 +300,7 @@ final class PanelView extends View {
         }
         Bitmap b = shown;
         if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
+        frameCounter.incrementAndGet();
         float scale = updateDst();
         Link.draw(canvas, b, dst, paint);
         if (link != null) link.drawDirect(canvas, dst.left, dst.top, dst.width() / b.getWidth(), dst.height() / b.getHeight(), paint);

@@ -103,6 +103,12 @@ final class VulkanDrivers {
     }
 
     /** Active driver id ("system", a managed entry id, or "" if the user has never changed it). */
+    static void selectId(Context ctx, String id) {
+        if (id == null || id.isEmpty()) return;
+        clearFallback(ctx);
+        prefs(ctx).edit().putString(PREF_KEY, id).apply();
+    }
+
     static String activeId(Context ctx) {
         String id = prefs(ctx).getString(PREF_KEY, "");
         if (id == null || id.isEmpty() || SYSTEM_ID.equals(id)) return id == null ? "" : id;
