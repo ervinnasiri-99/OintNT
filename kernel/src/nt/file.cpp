@@ -279,7 +279,7 @@ static NTSTATUS open_file(Call& c, u64 handle_out, u32 access, u64 attrs, u64 io
             PN_INFO("[file] device %s is not available", narrow(rp.device).c_str());
             return st::OBJECT_NAME_NOT_FOUND;
         }
-        f->nt_path = path;
+        if (f->dev != Device::Pipe || f->nt_path.empty()) f->nt_path = path;  // the end of a pipe has its name already
         f->options = options;
         put_word(handle_out, handles().insert(f, access, handle_attributes(attrs)));
         put_iosb(iosb, st::SUCCESS, opened);
@@ -558,6 +558,14 @@ NTSYS(NtCancelIoFileEx) {
 
 // ---- information --------------------------------------------------------------------------
 
+// Programs compare what they learn of a file by its name with what they learn by a handle, to see that it is still the same one, and the
+// volume's number is part of both (Node.js' dev). So it is the same one everywhere.
+static u32 volume_serial(const std::string& host) {
+    const Volume* v = volume_of(host);
+    if (const auto disc = v && v->optical ? disc_info() : std::nullopt) return static_cast<u32>(disc->id >> 20);
+    return 0x504E5431 + (v && v->letter != u'C' ? v->number : 0);
+}
+
 static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written) {
     struct stat sb {};
     bool have = f->fd >= 0 && fstat(f->fd, &sb) == 0;
@@ -689,7 +697,7 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
         case 55: return st::INVALID_PARAMETER;  // FileRemoteProtocolInformation: all files here are local
         case 59: {  // FileIdInformation
             if (!need(24)) return st::INFO_LENGTH_MISMATCH;
-            *gp<u64>(buf) = have ? sb.st_dev : 0;
+            *gp<u64>(buf) = have ? volume_serial(f->host_path) : 0;
             *gp<u64>(buf + 8) = have ? sb.st_ino : 0;
             *gp<u64>(buf + 16) = 0;
             return st::SUCCESS;
@@ -732,7 +740,7 @@ static NTSTATUS fill_file_info(File* f, u32 cls, u64 buf, u32 len, u32& written)
                 *gp<u32>(buf + 64) = static_cast<u32>(sb.st_nlink);
                 *gp<u32>(buf + 68) = 7;     // FILE_DEVICE_DISK
                 *gp<u32>(buf + 72) = 0x20;  // FILE_DEVICE_IS_MOUNTED
-                *gp<u64>(buf + 80) = sb.st_dev;
+                *gp<u64>(buf + 80) = volume_serial(f->host_path);
                 *gp<u64>(buf + 88) = sb.st_ino;
             }
             return st::SUCCESS;
@@ -1022,7 +1030,7 @@ NTSYS(NtQueryVolumeInformationFile) {
             n = 0x12 + static_cast<u32>(label.size() * 2);
             if (len < 0x12) return st::INFO_LENGTH_MISMATCH;
             std::memset(gp<void>(buf), 0, std::min(len, n));
-            *gp<u32>(buf + 8) = disc ? static_cast<u32>(disc->id >> 20) : 0x504E5431 + (v && v->letter != u'C' ? v->number : 0);  // VolumeSerialNumber
+            *gp<u32>(buf + 8) = volume_serial(f->host_path);
             *gp<u32>(buf + 12) = static_cast<u32>(label.size() * 2);
             u32 copy = std::min<u32>(label.size() * 2, len - 0x12);
             std::memcpy(gp<void>(buf + 0x12), label.data(), copy);
@@ -1371,6 +1379,7 @@ NTSYS(NtDeviceIoControlFile) {
         return s;
     }
     if (f->dev == Device::Pad) {
+        if (c.arg32(5) == kPadWait) return pad_wait(c, f, c.arg(8), c.arg32(9));
         u64 info = 0;
         s = pad_ioctl(*f, c.arg32(5), c.arg(6), c.arg32(7), c.arg(8), c.arg32(9), info);
         if (nt_success(s)) complete_io(c, c.arg(1), c.arg(4), s, info);
