@@ -896,6 +896,8 @@ void give_descriptor(const MapRequest& r) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    setenv("PANVK_KBASE_IMPORT_SYNC", "0", 0);
+    setenv("MESA_NO_ERROR", "1", 0);
     if (argc > 1 && !strcmp(argv[1], "--probe")) {
         if (!host_start()) return puts("no"), 1;
         host_describe();
